@@ -4,18 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Кеј Резиденс · станови покрај реката</title>
-<meta name="description" content="Кеј Резиденс: станови покрај реката. Изберете кат, разгледајте го планот во 3D, прошетајте низ станот и закажете разгледување.">
+<meta name="description" content="Кеј Резиденс: станови покрај реката. Изберете кат, разгледајте го планот во 3D, прошетајте низ станот во 360° и закажете разгледување.">
+<link rel="canonical" href="https://kej-residence.vercel.app/">
 <meta name="theme-color" content="#0d1018">
 <meta property="og:type" content="website">
+<meta property="og:locale" content="mk_MK">
+<meta property="og:url" content="https://kej-residence.vercel.app/">
 <meta property="og:title" content="Кеј Резиденс · станови покрај реката">
-<meta property="og:description" content="Изберете кат, разгледајте 3D план и прошетајте низ станот.">
-<meta property="og:image" content="img/building.jpg">
+<meta property="og:description" content="Изберете кат, разгледајте 3D план и прошетајте низ станот во 360°.">
+<meta property="og:image" content="https://kej-residence.vercel.app/img/building.jpg">
+<meta property="og:image:width" content="2048">
+<meta property="og:image:height" content="1152">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1018'/%3E%3Cpath d='M10 8v16M10 16l9-8M13 13.5 20 24' stroke='%23ffe2ae' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="preload" as="image" href="img/building.jpg" fetchpriority="high">
+<link rel="preload" as="image" href="img/building-1280.webp" media="(max-width: 860px)" fetchpriority="high">
+<link rel="preload" as="image" href="img/building.webp" media="(min-width: 861px)" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ApartmentComplex",
+  "name": "Кеј Резиденс",
+  "description": "Станбена зграда со 11 ката покрај реката: станови од 38 до 72 m², со балкон, подно греење и паркинг.",
+  "url": "https://kej-residence.vercel.app/",
+  "image": "https://kej-residence.vercel.app/img/building.jpg",
+  "numberOfAccommodationUnits": 33,
+  "amenityFeature": [
+    { "@type": "LocationFeatureSpecification", "name": "Балкон", "value": true },
+    { "@type": "LocationFeatureSpecification", "name": "Подно греење", "value": true },
+    { "@type": "LocationFeatureSpecification", "name": "Подземна гаража", "value": true }
+  ]
+}
+</script>
 </head>
 <body>
 
@@ -29,14 +52,19 @@
     <nav class="nav">
       <button data-action="list">Станови</button>
       <button data-action="about">За проектот</button>
+      <button class="icon-btn" data-action="help" aria-label="Како функционира"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M6.3 6.2a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.9.7-.9 1.3v.4M8 11.6v.1"/></svg></button>
     </nav>
   </header>
 
   <div class="hero-copy">
     <h1>Дом со поглед<br>на водата</h1>
-    <p class="mouse-only">Поминете со глувчето преку зградата и изберете кат за да ги видите становите.</p>
-    <p class="touch-only">Допрете кат на зградата или изберете од листата.</p>
+    <ol class="how" aria-label="Како функционира">
+      <li><i>1</i>Изберете кат</li>
+      <li><i>2</i>Изберете стан</li>
+      <li><i>3</i>Прошетајте во 360°</li>
+    </ol>
     <div class="stats" id="stats"></div>
+    <button class="cta" data-action="list">Сите слободни станови <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
   </div>
 
   <div class="legend">
@@ -47,14 +75,16 @@
 
   <nav id="floor-rail" class="floor-rail" aria-label="Катови"></nav>
   <div id="floor-tip" class="tip" role="status"></div>
+  <div id="coach" class="coach" aria-hidden="true"></div>
   <aside id="drawer" class="drawer" aria-live="polite"></aside>
 </section>
 
 <!-- ============ 2. СТАН (план 2D / 3D) ============ -->
 <section id="view-apartment" class="view" aria-label="План на стан">
   <button class="back" data-action="to-building"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3M7 4 3 8l4 4"/></svg>Зграда</button>
-  <div class="pill" id="apt-pill"></div>
+  <nav class="steps" aria-label="Чекори"></nav>
   <div id="plan-wrap" class="plan-wrap"></div>
+  <div id="plan-coach" class="coach light" role="status"></div>
   <div class="toggle" id="dim-toggle" role="group" aria-label="Приказ на планот">
     <button data-dim="2d">2D</button>
     <button data-dim="3d" class="on">3D</button>
@@ -63,14 +93,54 @@
 </section>
 
 <!-- ============ 3. ПРОШЕТКА НИЗ СОБИТЕ ============ -->
-<section id="view-tour" class="view" aria-label="Прошетка низ станот">
+<section id="view-tour" class="view is360" aria-label="Прошетка низ станот">
   <div id="tour-stage" class="tour-stage"></div>
+  <div class="pano-wrap">
+    <canvas id="pano-canvas" tabindex="0" aria-label="360° поглед на собата. Влечете или користете ги стрелките."></canvas>
+    <div id="pano-layer" class="pano-layer"></div>
+  </div>
+  <div id="pano-loading" class="pano-loading" role="status"><i></i>Висока резолуција…</div>
+
   <button class="back dark" data-action="to-plan"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3M7 4 3 8l4 4"/></svg>План</button>
-  <div class="pill dark" id="tour-pill"></div>
-  <div class="minimap" id="minimap"></div>
-  <button class="plan-btn" data-action="to-plan"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 2.5h11v11h-11zM8 2.5v6h5.5M8 11v2.5M2.5 8H5"/></svg>Видете план</button>
-  <div class="hint" id="hint">Повлечете за да погледнете наоколу</div>
+  <nav class="steps dark" aria-label="Чекори"></nav>
+
+  <div class="tour-tools">
+    <div class="toggle dark" id="mode-toggle" role="group" aria-label="Приказ">
+      <button data-mode="360" class="on">360°</button>
+      <button data-mode="photo">Фото</button>
+    </div>
+    <div class="tool-group">
+      <button class="tool only-360 hide-touch" data-action="zoom-in" aria-label="Зумирај"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></button>
+      <button class="tool only-360 hide-touch" data-action="zoom-out" aria-label="Одзумирај"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10"/></svg></button>
+      <button class="tool only-360" id="gyro-btn" data-action="gyro" aria-pressed="false" aria-label="Гледајте со движење на телефонот"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="2" width="6" height="12" rx="1.4"/><path d="M2 5.5a7 7 0 0 0 0 5M14 5.5a7 7 0 0 1 0 5"/></svg></button>
+      <button class="tool" data-action="fullscreen" aria-label="Цел екран"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg></button>
+    </div>
+  </div>
+
+  <div class="tour-bottom">
+    <div class="minimap-box">
+      <div class="room-name" id="room-name"></div>
+      <div class="minimap" id="minimap"></div>
+    </div>
+    <div id="room-nav" class="room-nav" aria-label="Соседни соби"></div>
+    <div class="tour-actions">
+      <button class="btn primary sm" data-action="offer">Закажете разгледување</button>
+    </div>
+  </div>
+  <div class="hint" id="hint"><svg class="ic hand" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10m0-1.5a1.5 1.5 0 0 1 3 0V11m0-1a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.9-2.6L4.2 15a1.6 1.6 0 0 1 2.5-2L9 15"/></svg><span><b>Повлечете</b> за да погледнете наоколу. Точките водат во другите соби.</span></div>
 </section>
+
+<!-- ============ ПОМОШ ============ -->
+<dialog id="help" class="inquiry help" aria-labelledby="help-title">
+  <button class="x" data-close aria-label="Затвори"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+  <h2 id="help-title">Како функционира</h2>
+  <ol class="help-steps">
+    <li><i>1</i><div><b>Изберете кат</b><span>Поминете или допрете на кат на зградата, или изберете од листата со катови. Боите покажуваат кои станови се слободни.</span></div></li>
+    <li><i>2</i><div><b>Изберете стан</b><span>Ќе го видите планот во 3D, површината на секоја соба, цената и фотографии.</span></div></li>
+    <li><i>3</i><div><b>Прошетајте во 360°</b><span>Допрете соба на планот. Влечете за да погледнете наоколу, точките водат во соседните соби. На телефон можете да гледате и со движење на телефонот.</span></div></li>
+  </ol>
+  <button class="btn primary" data-close>Почнете</button>
+</dialog>
 
 <!-- ============ БАРАЊЕ ЗА РАЗГЛЕДУВАЊЕ ============ -->
 <dialog id="inquiry" class="inquiry" aria-labelledby="inq-title">
@@ -107,6 +177,9 @@
 
 <div id="toast" class="toast" role="status"></div>
 
+<noscript><p style="padding:24px;color:#fff">Кеј Резиденс: станови покрај реката. За интерактивниот приказ вклучете JavaScript.</p></noscript>
+
+<script src="pano.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -571,6 +571,179 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
+
+/* =========================================================
+   Упатства, 360° поглед, чекори
+   ========================================================= */
+
+/* ---------- Почетен екран: „како функционира“ + главно копче ---------- */
+.icon-btn { width: 36px; padding: 0 !important; display: grid; place-items: center; font-size: 17px; }
+.hero-copy { pointer-events: auto; }
+.how { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 18px; font-size: 13px; font-weight: 600; }
+.how li { display: flex; align-items: center; gap: 7px; opacity: .9; }
+.how i {
+  display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  font-style: normal; font-size: 11px; font-weight: 800; color: var(--ink); background: var(--glow);
+}
+.cta {
+  display: inline-flex; align-items: center; gap: 8px; margin-top: 20px;
+  padding: 13px 18px; min-height: 46px; border-radius: 999px;
+  font-size: 14px; font-weight: 800; color: var(--ink); background: var(--glow);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .3); text-shadow: none;
+  transition: transform .2s var(--ease-out), background .2s;
+}
+.cta:hover { background: #fff0d4; transform: translateY(-1px); }
+.attract .hero-copy, .hovering.attract .hero-copy { opacity: 1; }
+
+/* ---------- Балонче-упатство (кат / план) ---------- */
+.coach {
+  position: fixed; z-index: 45; pointer-events: none;
+  display: flex; align-items: center; gap: 8px; white-space: nowrap;
+  padding: 9px 14px 9px 11px; border-radius: 999px;
+  font-size: 13px; font-weight: 800; color: var(--ink); background: var(--glow);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, .35);
+  transform: translate(-50%, calc(-100% - 14px)) scale(.92); opacity: 0;
+  transition: opacity .3s ease, transform .45s var(--ease-out), left .55s var(--ease-out), top .55s var(--ease-out);
+}
+.coach::after {
+  content: ''; position: absolute; left: 50%; bottom: -6px; width: 12px; height: 12px; margin-left: -6px;
+  background: inherit; transform: rotate(45deg); border-radius: 2px;
+}
+.coach.show { opacity: 1; transform: translate(-50%, calc(-100% - 14px)); }
+.coach .ic { font-size: 18px; stroke-width: 1.6; animation: tap 1.6s var(--ease-out) infinite; }
+@keyframes tap { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(3px) scale(.9); } }
+.coach.light {
+  position: absolute; left: calc((100% - 400px) / 2); top: 76px; transform: translate(-50%, -6px); background: var(--ink); color: #fff;
+}
+.coach.light::after { top: auto; bottom: -6px; }
+.coach.light.show { transform: translate(-50%, 0); }
+
+/* ---------- Упатство во панелот на катот + стрелки на картичките ---------- */
+.guide {
+  display: flex; align-items: center; gap: 10px; margin: 14px 0 0; padding: 10px 12px;
+  border-radius: 12px; font-size: 13px; line-height: 1.4; font-weight: 600;
+  color: var(--glow); background: rgba(255, 226, 174, .08); border: 1px solid rgba(255, 226, 174, .16);
+}
+.guide .ic { font-size: 20px; flex: none; }
+.unit-card { grid-template-columns: auto 1fr auto 14px; }
+.unit-card .go { display: grid; place-items: center; opacity: .5; transition: transform .2s var(--ease-out), opacity .2s; }
+.unit-card:hover:not(:disabled) .go { opacity: 1; transform: translateX(2px); }
+
+/* ---------- Чекори (стан / 360°) ---------- */
+.steps {
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%); z-index: 20;
+  display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: 999px; white-space: nowrap;
+  background: rgba(255, 255, 255, .88); color: var(--ink);
+  border: 1px solid rgba(20, 22, 28, .08); box-shadow: 0 4px 16px rgba(0, 0, 0, .06);
+  backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+#view-apartment .steps { left: calc((100% - 400px) / 2); }
+.steps > :not(.sep) { display: flex; align-items: center; gap: 7px; padding: 5px 12px 5px 5px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: #6b665e; }
+.steps i {
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  font-style: normal; font-size: 11px; font-weight: 800; background: rgba(20, 22, 28, .07); color: inherit;
+}
+.steps .cur { color: var(--ink); background: rgba(20, 22, 28, .06); }
+.steps .cur i { background: var(--ink); color: #fff; }
+.steps .done i { background: #2f9a68; color: #fff; font-size: 12px; }
+.steps button.done:hover { background: rgba(20, 22, 28, .06); color: var(--ink); }
+.steps .sep { flex: none; width: 14px; height: 1px; background: rgba(20, 22, 28, .18); }
+.steps.dark { background: rgba(16, 19, 28, .55); color: #fff; border-color: var(--line); }
+.steps.dark > :not(.sep) { color: rgba(255, 255, 255, .7); }
+.steps.dark .cur { color: #fff; background: rgba(255, 255, 255, .1); }
+.steps.dark .cur i { background: var(--glow); color: var(--ink); }
+.steps.dark i { background: rgba(255, 255, 255, .12); }
+.steps.dark button.done:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+.steps.dark .sep { background: rgba(255, 255, 255, .25); }
+
+/* ---------- Сликички со 360° ознака ---------- */
+.badge360 {
+  position: absolute; top: 6px; right: 6px; padding: 2px 6px; border-radius: 6px;
+  font-style: normal; font-size: 10.5px; font-weight: 800; color: var(--ink); background: rgba(255, 255, 255, .92);
+}
+.btn.primary .ic { font-size: 17px; }
+.btn.sm { min-height: 42px; padding: 10px 16px; font-size: 13px; margin: 0; width: auto; }
+
+/* ---------- 360° поглед ---------- */
+.pano-wrap { position: absolute; inset: 0; display: none; background: #14110e; }
+#view-tour.is360 .pano-wrap { display: block; }
+#view-tour.is360 .tour-stage { display: none; }
+#pano-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; outline: none; }
+#pano-canvas.dragging { cursor: grabbing; }
+#pano-canvas:focus-visible { box-shadow: inset 0 0 0 3px var(--accent); }
+.pano-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.pano-spot { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+.pano-spot button {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+  display: flex; align-items: center; gap: 9px; white-space: nowrap;
+  padding: 8px 16px 8px 8px; border-radius: 999px; font-size: 14px; font-weight: 800;
+  color: var(--ink); background: rgba(255, 255, 255, .92); box-shadow: 0 10px 30px rgba(0, 0, 0, .28);
+  transition: transform .2s var(--ease-out);
+}
+.pano-spot button:hover { transform: translate(-50%, -50%) scale(1.06); }
+.pano-spot .ring { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); animation: pulse 2s infinite; }
+.pano-loading {
+  position: absolute; left: 50%; top: 66px; transform: translate(-50%, -8px); z-index: 21;
+  display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; background: rgba(16, 19, 28, .6); opacity: 0; pointer-events: none;
+  transition: opacity .3s, transform .3s var(--ease-out);
+}
+.pano-loading.show { opacity: 1; transform: translate(-50%, 0); }
+.pano-loading i { width: 12px; height: 12px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .3); border-top-color: #fff; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Алатки горе десно: 360/Фото, зум, жироскоп, цел екран */
+.tour-tools { position: absolute; top: 18px; right: 18px; z-index: 20; display: flex; gap: 8px; align-items: center; }
+.toggle.dark { position: static; transform: none; background: rgba(16, 19, 28, .6); box-shadow: none; border: 1px solid var(--line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.toggle.dark button { color: rgba(255, 255, 255, .75); padding: 7px 14px; }
+.toggle.dark button.on { background: #fff; color: var(--ink); }
+.tool-group { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(16, 19, 28, .6); border: 1px solid var(--line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.tool { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; transition: background .2s; }
+.tool:hover { background: rgba(255, 255, 255, .14); }
+.tool.on { background: var(--glow); color: var(--ink); }
+.tool[hidden], .toggle[hidden] { display: none; }
+#view-tour:not(.is360) .only-360 { display: none; }
+@media (hover: none) { .hide-touch { display: none; } }
+
+/* Долна лента: мини-мапа, соседни соби, повик за разгледување */
+.tour-bottom {
+  position: absolute; left: 18px; right: 18px; bottom: 18px; z-index: 20;
+  display: flex; align-items: flex-end; gap: 12px; pointer-events: none;
+}
+.tour-bottom > * { pointer-events: auto; }
+.minimap-box { flex: none; }
+.room-name { display: inline-block; margin-bottom: 8px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; background: rgba(16, 19, 28, .6); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.tour-bottom .minimap { position: static; }
+.room-nav { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.room-nav button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px;
+  padding: 9px 14px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  background: rgba(255, 255, 255, .9); color: var(--ink); box-shadow: 0 6px 18px rgba(0, 0, 0, .2);
+}
+.tour-actions { margin-left: auto; }
+.tour-actions .btn.primary { background: var(--glow); color: var(--ink); box-shadow: 0 10px 30px rgba(0, 0, 0, .3); }
+.tour-actions .btn.primary:hover { background: #fff0d4; }
+
+/* Упатство за влечење */
+.minimap .cap { display: none; }
+.hint {
+  top: auto; bottom: 150px; transform: translate(-50%, 0);
+  display: flex; align-items: center; gap: 12px; max-width: min(420px, calc(100% - 32px));
+  padding: 14px 18px; border-radius: 18px; font-size: 14px; font-weight: 500; line-height: 1.4; white-space: normal;
+  background: rgba(16, 19, 28, .72); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+.hint b { font-weight: 800; }
+.hint .hand { font-size: 34px; flex: none; stroke-width: 1.4; animation: swipe 2.2s var(--ease) infinite; }
+@keyframes swipe { 0%, 100% { transform: translateX(-8px) rotate(-6deg); } 50% { transform: translateX(10px) rotate(6deg); } }
+.hint.hide { opacity: 0; transform: translate(-50%, 12px); transition: opacity .4s, transform .5s var(--ease-out); }
+
+/* Помош */
+.help-steps { list-style: none; margin: 16px 0 20px; display: grid; gap: 14px; }
+.help-steps li { display: grid; grid-template-columns: 32px 1fr; gap: 12px; align-items: start; }
+.help-steps i { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-style: normal; font-weight: 800; background: var(--ink); color: #fff; }
+.help-steps b { display: block; font-size: 15px; margin: 4px 0 3px; }
+.help-steps span { font-size: 14px; line-height: 1.5; color: #55514b; }
+
 /* ---------- Телефон и таблет (портрет) ----------
    Истата граница е и во app.js (isPhone). Зградата е горе и секогаш цела,
    текстот, катовите и легендата се во панел под неа. */
@@ -705,8 +878,46 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
   .toggle { left: calc((100% - 330px) / 2); bottom: 12px; }
 }
 
+
+/* ---------- Нови делови на телефон и таблет ---------- */
+@media (max-width: 860px) and (orientation: portrait) {
+  .how { gap: 6px 12px; font-size: 12px; margin-bottom: 12px; }
+  .hero-copy .touch-only { display: none; }
+  .cta { display: none; }                        /* на телефон листата со катови е веднаш под текстот */
+  .nav .icon-btn { width: 36px; }
+  .nav button { padding: 9px 11px; }
+
+  .steps, #view-apartment .steps { top: 18px; left: auto; right: 12px; transform: none; padding: 4px; gap: 2px; }
+  .steps > :not(.sep) { padding: 4px; }
+  .steps > :not(.sep) span { display: none; }
+  .steps .cur span { display: inline; padding-right: 6px; }
+  .steps .sep { width: 8px; }
+  .coach.light { left: 50%; top: auto; bottom: calc(var(--sheet) + 70px); }
+  .coach.light::after { display: none; }
+
+  .tour-tools { top: 64px; right: 12px; }
+  #view-tour .steps { top: 14px; }
+  .pano-loading { top: 112px; }
+  .tour-bottom { left: 12px; right: 12px; bottom: calc(12px + var(--safe-b)); flex-wrap: wrap; }
+  .minimap-box { order: 1; }
+  .room-nav { display: flex; order: 0; flex-basis: 100%; justify-content: flex-end; }
+  .tour-actions { order: 2; align-self: flex-end; }
+  .tour-bottom .minimap { width: 104px; }
+  .room-name { font-size: 12px; }
+  .pano-spot button { font-size: 12.5px; padding: 6px 12px 6px 6px; }
+  .pano-spot .ring { width: 16px; height: 16px; }
+  .hint { font-size: 13px; top: auto; bottom: calc(190px + var(--safe-b)); white-space: normal; width: min(340px, calc(100% - 32px)); }
+  .hs.photo { display: none; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .how, .cta { display: none; }
+  .tour-bottom .minimap { width: 120px; }
+  .room-name { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .kenburns, .hs .ring, .fx.on .fx-dot, #fx-sheen.run, .inquiry[open], .inquiry.sent .sent-msg { animation: none; }
+  .kenburns, .hs .ring, .fx.on .fx-dot, #fx-sheen.run, .inquiry[open], .inquiry.sent .sent-msg,
+  .coach .ic, .hint .hand, .pano-spot .ring { animation: none; }
   .plan { transition-duration: .01s; }
   .tour-fx { animation-duration: .01s; }
 }
