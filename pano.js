@@ -1,0 +1,269 @@
+'use strict';
+/* =========================================================
+   Кеј Резиденс — 360° прегледувач (без библиотеки)
+   Една WebGL слика преку цел екран: за секој пиксел пресметуваме
+   во која насока гледа камерата и ја читаме таа точка од
+   еквиректангуларната панорама (2:1 слика, 360° × 180°).
+
+   Употреба:
+     const v = Pano360(canvasElement, { onHotspot, onFirstMove });
+     v.load({ src, preview, yaw, hotspots: [{ yaw, pitch, label, id }] });
+     v.destroy();
+   Агли се во степени. yaw 0 = средина на сликата, позитивно = десно.
+   ========================================================= */
+
+function Pano360(canvas, opts = {}) {
+  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+  if (!gl) return null;                       // нема WebGL: повикувачот користи обична фотографија
+
+  const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
+  const FS = `
+    precision highp float;
+    uniform sampler2D tex;
+    uniform vec2 res;
+    uniform float yaw, pitch, tanHalf, fade;
+    const float PI = 3.141592653589793;
+    void main() {
+      vec2 q = (gl_FragCoord.xy * 2.0 - res) / res.y;          // -aspect..aspect, -1..1
+      vec3 d = normalize(vec3(q.x * tanHalf, q.y * tanHalf, -1.0));
+      float cp = cos(pitch), sp = sin(pitch);
+      d = vec3(d.x, d.y * cp - d.z * sp, d.y * sp + d.z * cp);   // поглед горе/долу
+      float cy = cos(yaw), sy = sin(yaw);
+      d = vec3(d.x * cy - d.z * sy, d.y, d.x * sy + d.z * cy);   // поглед лево/десно
+      float lon = atan(d.x, -d.z);
+      float lat = asin(clamp(d.y, -1.0, 1.0));
+      vec2 uv = vec2(lon / (2.0 * PI) + 0.5, 0.5 - lat / PI);
+      gl_FragColor = vec4(texture2D(tex, uv).rgb * fade, 1.0);
+    }`;
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null;
+  gl.useProgram(prog);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p');
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = n => gl.getUniformLocation(prog, n);
+  const u = { res: U('res'), yaw: U('yaw'), pitch: U('pitch'), tanHalf: U('tanHalf'), fade: U('fade') };
+
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+
+  // Камера: моментална (cur) и целна (to) вредност; движењето е мазно (lerp)
+  const cam = { yaw: 0, pitch: 0, fov: 80, to: { yaw: 0, pitch: 0, fov: 80 }, vel: 0, fade: 0, fadeTo: 1 };
+  const FOV_MIN = 35, FOV_MAX = 100;
+  let raf = 0, hotspots = [], spotEls = [], loadToken = 0, idleSpin = true, moved = false, gyro = null;
+  const layer = opts.layer;                  // HTML слој за копчињата (hotspots)
+
+  function resize() {
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    gl.viewport(0, 0, w, h);
+  }
+  const R = Math.PI / 180;
+  const wrap = a => ((a + 540) % 360) - 180;
+
+  // Од агли (yaw/pitch) до точка на екранот, за да ги поставиме копчињата
+  function project(yaw, pitch) {
+    const dy = wrap(yaw - cam.yaw) * R, p = pitch * R;
+    // насока на точката во светот, ротирана во просторот на камерата
+    let x = Math.sin(dy) * Math.cos(p), y = Math.sin(p), z = -Math.cos(dy) * Math.cos(p);
+    const cp = Math.cos(cam.pitch * R), sp = Math.sin(cam.pitch * R);
+    [y, z] = [y * cp + z * sp, -y * sp + z * cp];             // обратна ротација од шејдерот
+    if (z > -0.15) return null;                // зад камерата или на самиот раб
+    const t = Math.tan(cam.fov * R / 2);
+    const h = canvas.clientHeight;
+    return { x: canvas.clientWidth / 2 + (x / -z) / t * h / 2, y: h / 2 - (y / -z) / t * h / 2 };
+  }
+
+  function frame() {
+    resize();
+    if (idleSpin && !gyro) cam.to.yaw += 0.025;              // бавно вртење додека корисникот не допре
+    if (Math.abs(cam.vel) > 0.001 && !drag) { cam.to.yaw += cam.vel; cam.vel *= 0.92; }
+    const k = gyro ? 0.25 : 0.14;
+    cam.yaw += wrap(cam.to.yaw - cam.yaw) * k;
+    cam.pitch += (cam.to.pitch - cam.pitch) * k;
+    cam.fov += (cam.to.fov - cam.fov) * 0.14;
+    cam.fade += (cam.fadeTo - cam.fade) * 0.12;
+    gl.uniform2f(u.res, canvas.width, canvas.height);
+    gl.uniform1f(u.yaw, cam.yaw * R);
+    gl.uniform1f(u.pitch, cam.pitch * R);
+    gl.uniform1f(u.tanHalf, Math.tan(cam.fov * R / 2));
+    gl.uniform1f(u.fade, cam.fade);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    spotEls.forEach((el, i) => {
+      const s = hotspots[i], pt = project(s.yaw, s.pitch);
+      if (!pt) { el.style.visibility = 'hidden'; return; }
+      el.style.visibility = 'visible';
+      el.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0)`;
+    });
+    raf = requestAnimationFrame(frame);
+  }
+
+  // ---------- влечење, тркалце, штипкање, тастатура ----------
+  let drag = null;
+  const pointers = new Map();
+  function markMoved() {
+    idleSpin = false;
+    if (!moved) { moved = true; opts.onFirstMove && opts.onFirstMove(); }
+  }
+  function onDown(e) {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    canvas.setPointerCapture(e.pointerId);
+    drag = { x: e.clientX, y: e.clientY, yaw: cam.to.yaw, pitch: cam.to.pitch, t: performance.now(), lastX: e.clientX };
+    cam.vel = 0;
+    canvas.classList.add('dragging');
+  }
+  function onMove(e) {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) {                 // штипкање = зум
+      const [a, b] = [...pointers.values()];
+      const other = [...pointers.entries()].find(([id]) => id !== e.pointerId)[1];
+      const dPrev = Math.hypot(prev.x - other.x, prev.y - other.y), dNow = Math.hypot(a.x - b.x, a.y - b.y);
+      if (dPrev > 0) zoomBy(dPrev / dNow);
+      markMoved();
+      return;
+    }
+    if (!drag || gyro) return;
+    const degPerPx = cam.fov / canvas.clientHeight;
+    cam.to.yaw = drag.yaw - (e.clientX - drag.x) * degPerPx;
+    cam.to.pitch = Math.max(-80, Math.min(80, drag.pitch + (e.clientY - drag.y) * degPerPx));
+    cam.vel = -(e.clientX - drag.lastX) * degPerPx * 0.6;
+    drag.lastX = e.clientX;
+    if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) > 4) markMoved();
+  }
+  function onUp(e) {
+    pointers.delete(e.pointerId);
+    if (pointers.size === 0) { drag = null; canvas.classList.remove('dragging'); }
+  }
+  function zoomBy(f) { cam.to.fov = Math.max(FOV_MIN, Math.min(FOV_MAX, cam.to.fov * f)); }
+  function onWheel(e) { e.preventDefault(); zoomBy(Math.exp(e.deltaY * 0.0012)); markMoved(); }
+  function onKey(e) {
+    const step = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, 8], ArrowDown: [0, -8] }[e.key];
+    if (step) { e.preventDefault(); cam.to.yaw += step[0]; cam.to.pitch = Math.max(-80, Math.min(80, cam.to.pitch + step[1])); markMoved(); }
+    if (e.key === '+' || e.key === '=') { zoomBy(0.85); markMoved(); }
+    if (e.key === '-') { zoomBy(1 / 0.85); markMoved(); }
+  }
+  canvas.addEventListener('pointerdown', onDown);
+  canvas.addEventListener('pointermove', onMove);
+  canvas.addEventListener('pointerup', onUp);
+  canvas.addEventListener('pointercancel', onUp);
+  canvas.addEventListener('wheel', onWheel, { passive: false });
+  canvas.addEventListener('keydown', onKey);
+
+  // ---------- жироскоп (телефон) ----------
+  function onOrient(e) {
+    if (e.alpha == null) return;
+    if (!gyro.base) gyro.base = { a: e.alpha, yaw: cam.to.yaw };
+    const portrait = (screen.orientation ? screen.orientation.angle : window.orientation || 0) % 180 === 0;
+    cam.to.yaw = gyro.base.yaw - wrap(e.alpha - gyro.base.a);
+    const tilt = portrait ? e.beta - 90 : (e.gamma > 0 ? 90 - e.gamma : -90 - e.gamma);
+    cam.to.pitch = Math.max(-80, Math.min(80, tilt));
+  }
+  async function setGyro(on) {
+    if (on && !gyro) {
+      const DOE = window.DeviceOrientationEvent;
+      if (!DOE) return false;
+      if (typeof DOE.requestPermission === 'function') {          // iPhone бара дозвола
+        try { if ((await DOE.requestPermission()) !== 'granted') return false; } catch { return false; }
+      }
+      gyro = { base: null };
+      addEventListener('deviceorientation', onOrient);
+      markMoved();
+      return true;
+    }
+    if (!on && gyro) { removeEventListener('deviceorientation', onOrient); gyro = null; }
+    return false;
+  }
+
+  // ---------- вчитување на панорама ----------
+  function upload(img) {
+    let src = img;
+    if (img.width > maxTex) {                 // постар телефон: намали ја сликата за да собере
+      const c = document.createElement('canvas');
+      c.width = maxTex; c.height = maxTex / 2;
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      src = c;
+    }
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src);
+  }
+  const loadImg = s => new Promise((ok, fail) => { const i = new Image(); i.decoding = 'async'; i.onload = () => ok(i); i.onerror = fail; i.src = s; });
+
+  let firstLoad = true;
+  async function load({ src, preview, yaw = 0, pitch = 0, hotspots: hs = [] }) {
+    const token = ++loadToken;
+    if (firstLoad) {                                          // телефон исправен: поширок поглед
+      firstLoad = false;
+      cam.to.fov = cam.fov = canvas.clientWidth < canvas.clientHeight ? 96 : 74;
+    }
+    cam.fadeTo = 0;                                            // кратко затемнување меѓу собите
+    const fullP = loadImg(src);
+    const first = preview ? await loadImg(preview).catch(() => null) : null;
+    if (token !== loadToken) return;
+    await new Promise(r => setTimeout(r, cam.fade > 0.2 ? 180 : 0));
+    if (first) upload(first); else upload(await fullP);
+    cam.yaw = cam.to.yaw = yaw; cam.pitch = cam.to.pitch = pitch;
+    cam.fov = cam.to.fov * 1.12;                               // мал „влез“ во собата
+    cam.fadeTo = 1; cam.vel = 0;
+    if (gyro) gyro.base = null;
+    setHotspots(hs);
+    opts.onLoading && opts.onLoading(!!first);
+    if (first) {
+      const full = await fullP.catch(() => null);
+      if (token !== loadToken) return;
+      if (full) upload(full);
+      opts.onLoading && opts.onLoading(false);
+    }
+  }
+
+  function setHotspots(list) {
+    hotspots = list;
+    spotEls.forEach(el => el.remove());
+    spotEls = list.map(s => {
+      const el = document.createElement('div');
+      el.className = 'pano-spot';
+      el.innerHTML = `<button type="button"><span class="ring"></span>${s.label}</button>`;
+      const b = el.querySelector('button');
+      b.addEventListener('pointerdown', e => e.stopPropagation());
+      b.addEventListener('click', () => opts.onHotspot && opts.onHotspot(s));
+      layer.appendChild(el);
+      return el;
+    });
+  }
+
+  function destroy() {
+    cancelAnimationFrame(raf);
+    setGyro(false);
+    spotEls.forEach(el => el.remove());
+    canvas.removeEventListener('pointerdown', onDown);
+    canvas.removeEventListener('pointermove', onMove);
+    canvas.removeEventListener('pointerup', onUp);
+    canvas.removeEventListener('pointercancel', onUp);
+    canvas.removeEventListener('wheel', onWheel);
+    canvas.removeEventListener('keydown', onKey);
+  }
+
+  raf = requestAnimationFrame(frame);
+  return {
+    load, destroy, setGyro,
+    pause: () => { cancelAnimationFrame(raf); raf = 0; },
+    resume: () => { if (!raf) raf = requestAnimationFrame(frame); },
+    zoom: f => { zoomBy(f); markMoved(); },
+    get gyroOn() { return !!gyro; },
+    stopSpin: () => { idleSpin = false; },
+  };
+}
