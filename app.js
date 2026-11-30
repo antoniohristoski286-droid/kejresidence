@@ -56,19 +56,23 @@ const ROOM_PHOTOS = {
 };
 
 // 360° панорами (еквиректангуларни, 4096 × 2048). Извор: Poly Haven, лиценца CC0.
-// yaw = каде гледа камерата кога ќе влезете (степени, 0 = средина на сликата),
-// doors = насоки на копчињата за соседните соби, по ред.
+// yaw = каде гледа камерата кога ќе влезете (степени, 0 = средина на сликата, + = десно).
+// doors = каде на панорамата е вратата кон секој тип соба (секогаш истата врата,
+// во секој стан), за прошетката да има смисла. Измерено на вистинските врати во сликите.
+// Број = насока; [насока, висина] кога две соби се зад иста врата (копчињата одат едно над друго).
 const PANOS = {
-  living:  { src: 'img/pano/living.webp',  preview: 'img/pano/living-preview.webp',  yaw: -4,  doors: [-140, 128, 62] },
-  bedroom: { src: 'img/pano/bedroom.webp', preview: 'img/pano/bedroom-preview.webp', yaw: -22, doors: [-48, -145] },
-  kids:    { src: 'img/pano/kids.webp',    preview: 'img/pano/kids-preview.webp',    yaw: 34,  doors: [-166, -100] },
-  bath:    { src: 'img/pano/bath.webp',    preview: 'img/pano/bath-preview.webp',    yaw: -14, doors: [126, -150] },
-  hall:    { src: 'img/pano/hall.webp',    preview: 'img/pano/hall-preview.webp',    yaw: -40, doors: [-61, -18, -133, 160] },
-  studio:  { src: 'img/pano/studio.webp',  preview: 'img/pano/studio-preview.webp',  yaw: 20,  doors: [-120, 150] },
+  living:  { src: 'img/pano/living.webp',  preview: 'img/pano/living-preview.webp',  yaw: -8,   doors: { hall: [-160, -4], bedroom: [-160, 5], kids: [-160, 5] } },
+  bedroom: { src: 'img/pano/bedroom.webp', preview: 'img/pano/bedroom-preview.webp', yaw: 55,   doors: { hall: [-176, -2], living: [-176, -14] } },
+  kids:    { src: 'img/pano/kids.webp',    preview: 'img/pano/kids-preview.webp',    yaw: -150, doors: { hall: -114 } },
+  bath:    { src: 'img/pano/bath.webp',    preview: 'img/pano/bath-preview.webp',    yaw: -165, doors: { hall: 118 } },
+  hall:    { src: 'img/pano/hall.webp',    preview: 'img/pano/hall-preview.webp',    yaw: -128, doors: { living: -137, studio: -137, bedroom: 121, kids: 150, bath: -104 } },
+  studio:  { src: 'img/pano/studio.webp',  preview: 'img/pano/studio-preview.webp',  yaw: -20,  doors: { hall: -135 } },
 };
+// Тип на соба (за панорама и врати): втората спална е детска соба
+const roomKey = r => (r.id === 'bedroom2' ? 'kids' : r.scene);
 for (const L of Object.values(LAYOUTS)) {
   for (const r of L.rooms) {
-    const key = r.id === 'bedroom2' ? 'kids' : r.scene;
+    const key = roomKey(r);
     if (ROOM_PHOTOS[key]) r.photo = ROOM_PHOTOS[key];
     if (PANOS[key]) r.pano = PANOS[key];
   }
@@ -243,13 +247,14 @@ const HERO = {
     { x0: 600, y0: 172, x1: 605, y1: 1100 },
     { x0: 875, y0: 218, x1: 872, y1: 1045 },
   ],
-  // Нивоа на подовите, измерени од дното на балконите на фотографијата.
-  // levels[0] = подот на 1. кат, levels[11] = врвот на 11. кат.
-  // Секое ниво има три y-вредности: лев раб, агол, десен раб.
+  // Нивоа на подовите (дното на балконите), измерени на фотографијата.
+  // Секоја фасада има своја точка на исчезнување (перспектива): лева (-1200, 469), десна (2160, 466).
+  // Секое ниво е права линија од таа точка преку измерените балкони, до раб на зградата.
+  // levels[0] = подот на 1. кат, levels[11] = врвот на 11. кат. Вредности: лев раб, агол, десен раб.
   levels: [
-    [962, 1057, 957], [904, 983, 894], [840, 909, 831], [774, 835, 769],
-    [708, 759, 708],  [643, 684, 647], [576, 610, 587], [512, 533, 523],
-    [447, 459, 459],  [380, 385, 398], [317, 310, 337], [254, 235, 276],
+    [975, 1056, 954], [911, 982, 893], [847, 908, 831], [783, 834, 770],
+    [719, 759, 708],  [653, 683, 645], [589, 608, 584], [523, 532, 520],
+    [458, 456, 458],  [394, 382, 397], [330, 307, 335], [266, 233, 274],
   ],
 };
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -373,7 +378,7 @@ function fitHero() {
 }
 
 /* ---------- ефект на избран кат ---------- */
-const fxState = { floor: 0, sel: 0, cur: null, raf: 0 };
+const fxState = { floor: 0, sel: 0, hover: 0, cur: null, raf: 0 };
 
 // Ги поставува сите делови од ефектот според контурата o (6 точки)
 function applyOutline(o) {
@@ -433,6 +438,7 @@ function drawOutline() {
 }
 
 function hoverFloor(f) {
+  fxState.hover = f;
   // Кога е отворен панелот, без hover се враќаме на избраниот кат
   setActiveFloor(f || fxState.sel);
   if (f && f !== fxState.sel) showTip(f); else hideTip();
@@ -581,9 +587,9 @@ function openAbout() {
     <div class="muted">Станбена зграда покрај реката</div>
     <p class="body">Станбена зграда со ${PROJECT.floors} ката на самиот кеј, со поглед кон реката и планините.
       Секој стан има балкон, подно греење и паркинг место во подземната гаража.</p>
-    <p class="body">Ова е <b>демо</b> проект: фотографиите на зградата и собите се генерирани со AI,
-      3D плановите се изработени со CSS, а 360° погледите се примери од Poly Haven (CC0).
-      За вистински проект тука одат 360° снимки од самите станови.</p>
+    <p class="body">Ова е <b>демо</b> проект: фотографијата на зградата е генерирана со AI,
+      3D плановите се изработени со CSS, а 360° погледите и фотографиите од собите се
+      примери од Poly Haven (CC0). За вистински проект тука одат 360° снимки од самите станови.</p>
     <div class="kpis">
       <div><b>${PROJECT.floors}</b><span>ката</span></div>
       <div><b>${APTS.length}</b><span>станови</span></div>
@@ -607,6 +613,17 @@ function furnishPlan(r) {
   const add = (x, y, fw, fd, fh, c, z0 = 0, cls = '') => I.push({ x, y, w: fw, d: fd, h: fh, c, z0, cls });
   switch (r.scene) {
     case 'bedroom': {
+      if (r.id === 'bedroom2') {                     // детска: два кревета, како во 360° погледот
+        for (const bx of [0.25, w - 1.15]) {
+          add(bx, 0.18, 0.9, 0.08, 0.8, COL.wood);
+          add(bx, 0.26, 0.9, 1.9, 0.3, COL.woodL);
+          add(bx + 0.04, 0.3, 0.82, 1.8, 0.16, COL.white, 0.3);
+          add(bx + 0.06, 0.36, 0.7, 0.3, 0.1, COL.white, 0.46);
+        }
+        add(w / 2 - 0.25, 0.2, 0.5, 0.4, 0.5, COL.wood);
+        add(w - 0.62, Math.max(2.2, h - 0.75), 0.55, 0.6, 1.1, COL.white);
+        break;
+      }
       const bx = w / 2 - 0.9;
       add(bx - 0.3, 0.9, 2.4, 1.5, 0.01, COL.rug);
       add(bx, 0.18, 1.8, 0.08, 0.95, COL.wood);
@@ -802,7 +819,11 @@ function build360(apt, room) {
   v.resume();
   v.load({
     src: room.pano.src, preview: room.pano.preview, yaw: room.pano.yaw, pitch: -4,
-    hotspots: nbs.map((n, i) => ({ id: n.id, label: n.name, yaw: room.pano.doors[i % room.pano.doors.length], pitch: -6 })),
+    hotspots: nbs.map((n, i) => {
+      const d = room.pano.doors[roomKey(n)] ?? (room.pano.doors.hall ?? 0) + 30 * (i + 1);
+      const [yaw, pitch] = Array.isArray(d) ? d : [d, -6];
+      return { id: n.id, label: n.name, yaw, pitch };
+    }),
   });
   return true;
 }
@@ -826,17 +847,7 @@ function buildPhotoTour(apt, room, fx) {
   layer.innerHTML = `<img src="${room.photo.src}" alt="${room.name}" draggable="false">`;
   fx.appendChild(layer);
 
-  const nbs = neighbors(apt.layout, room.id);
-  nbs.forEach((n, i) => {
-    const [px, py] = room.photo.spots[i % room.photo.spots.length];
-    const h = el('div', 'hs photo');
-    Object.assign(h.style, { left: px * 100 + '%', top: py * 100 + '%' });
-    h.innerHTML = `<button><span class="ring"></span>${n.name}</button>`;
-    const btn = $('button', h);
-    btn.addEventListener('pointerdown', e => e.stopPropagation());
-    btn.addEventListener('click', () => enterTour(n.id));
-    layer.appendChild(h);
-  });
+  // Соседните соби се во копчињата долу (renderRoomNav), исто како во 360°
 
   photo.layer = layer;
   fitPhoto();
@@ -1202,41 +1213,64 @@ function toBuilding() {
   showView('building');
 }
 
-/* ---------- Демо на катовите: додека корисникот не допре, катовите светнуваат еден по еден ---------- */
-const attract = { timer: 0, step: 0, on: false, done: false };
+/* ---------- Упатство при мирување ----------
+   Ако корисникот 3 секунди не прави ништо на зградата, светлото бавно поминува
+   преку катовите одоздола нагоре, застанува на кат со слободни станови и се
+   појавува балонче „Поминете со глувчето преку зградата“. Секое движење го крие,
+   а по нови 3 секунди мирување се враќа. */
+const IDLE_MS = 3000;
+const attract = { timer: 0, on: false, step: 0 };
 const ATTRACT_FLOORS = () => APTS.filter(a => a.status === 'available').map(a => a.floor)
   .filter((f, i, arr) => arr.indexOf(f) === i).sort((a, b) => ((a * 7) % 11) - ((b * 7) % 11));
-function scheduleAttract(delay = 1600) {
+const canGuide = () => state.view === 'building' && !$('#drawer').classList.contains('open')
+  && !$('dialog[open]') && !fxState.hover && document.visibilityState === 'visible';
+
+function scheduleAttract(delay = IDLE_MS) {
   clearTimeout(attract.timer);
-  if (attract.done || state.view !== 'building' || $('#drawer').classList.contains('open')) return;
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { showCoachStatic(); return; }
-  attract.timer = setTimeout(attractTick, delay);
+  if (state.view !== 'building') return;
+  attract.timer = setTimeout(startGuide, delay);
 }
-function attractTick() {
-  if (state.view !== 'building' || $('#drawer').classList.contains('open') || $('dialog[open]')) return;
-  $('#view-building').classList.add('attract');
-  const floors = ATTRACT_FLOORS();
-  const f = floors[attract.step++ % floors.length];
+function startGuide() {
+  if (!canGuide()) return scheduleAttract();
   attract.on = true;
-  setActiveFloor(f);
+  $('#view-building').classList.add('attract');
+  const target = ATTRACT_FLOORS()[attract.step++ % ATTRACT_FLOORS().length];
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return settleGuide(target);
+  // светлото поминува од 1. кат до избраниот, кат по кат
+  let f = 1;
+  const sweep = () => {
+    if (!attract.on) return;
+    setActiveFloor(f);
+    if (f >= target) { attract.timer = setTimeout(() => settleGuide(target), 260); return; }
+    f++;
+    attract.timer = setTimeout(sweep, 95);
+  };
+  sweep();
+}
+function settleGuide(f) {
+  if (!attract.on) return;
   placeCoach(f);
-  attract.timer = setTimeout(attractTick, 2600);
+  // по малку време балончето се крие и, ако сè уште е мирно, светлото повторно поминува
+  attract.timer = setTimeout(() => {
+    $('#coach').classList.remove('show');
+    attract.timer = setTimeout(() => { if (attract.on) startGuide(); }, 1400);
+  }, 3200);
 }
 function placeCoach(f) {
   const c = $('#coach');
   const r = $(`.floor-hit[data-floor="${f}"]`).getBoundingClientRect();
-  c.innerHTML = `${ICON.hand}<span>${isTouch() ? 'Допрете' : 'Кликнете'} на кат</span>`;
-  c.style.left = (r.left + r.width / 2) + 'px';
+  c.innerHTML = `${ICON.hand}<span>${isTouch() ? 'Допрете кат за да ги видите становите' : 'Поминете со глувчето преку зградата'}</span>`;
+  c.style.left = Math.max(150, Math.min(innerWidth - 150, r.left + r.width / 2)) + 'px';
   c.style.top = r.top + 'px';
-  c.classList.add('show');
+  c.classList.remove('show'); void c.offsetWidth; c.classList.add('show');
 }
-function showCoachStatic() { const f = ATTRACT_FLOORS()[0]; if (f) { setActiveFloor(f); placeCoach(f); } }
-function stopAttract(forever = true) {
+function stopAttract() {
   clearTimeout(attract.timer);
-  if (forever) attract.done = true;
+  if (!attract.on) return;
+  attract.on = false;
   $('#coach').classList.remove('show');
   $('#view-building').classList.remove('attract');
-  if (attract.on) { attract.on = false; setActiveFloor(fxState.sel || 0); }
+  setActiveFloor(fxState.hover || fxState.sel || 0);
 }
 
 /* ---------- Помош ---------- */
@@ -1281,10 +1315,13 @@ function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   else if (t.requestFullscreen) t.requestFullscreen().catch(() => {});
 }
-// Било каква интеракција на зградата го запира демото
-['pointerdown', 'keydown', 'wheel'].forEach(t => addEventListener(t, e => {
-  if (state.view === 'building' && !e.target.closest('#help')) stopAttract();
+// Секое движење го крие упатството и повторно го брои мирувањето (3 секунди)
+['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(t => addEventListener(t, () => {
+  if (state.view !== 'building') return;
+  stopAttract();
+  scheduleAttract();
 }, { passive: true }));
+document.addEventListener('visibilitychange', () => { stopAttract(); scheduleAttract(); });
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if ($('dialog[open]')) return;           // <dialog> се затвора сам
@@ -1341,4 +1378,4 @@ function submitInquiry(e) {
 buildHero();
 renderSteps();
 $('#gyro-btn').hidden = !isTouch() || !window.DeviceOrientationEvent;
-scheduleAttract(2200);
+scheduleAttract();
