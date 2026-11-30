@@ -610,6 +610,12 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
   background: inherit; transform: rotate(45deg); border-radius: 2px;
 }
 .coach.show { opacity: 1; transform: translate(-50%, calc(-100% - 14px)); }
+#coach.show { animation: coachPop .55s var(--ease-out) both; }
+@keyframes coachPop {
+  0%   { opacity: 0; transform: translate(-50%, calc(-100% - 4px)) scale(.7); }
+  60%  { opacity: 1; transform: translate(-50%, calc(-100% - 16px)) scale(1.04); }
+  100% { opacity: 1; transform: translate(-50%, calc(-100% - 14px)) scale(1); }
+}
 .coach .ic { font-size: 18px; stroke-width: 1.6; animation: tap 1.6s var(--ease-out) infinite; }
 @keyframes tap { 0%, 60%, 100% { transform: none; } 30% { transform: translateY(3px) scale(.9); } }
 .coach.light {
@@ -917,7 +923,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 
 @media (prefers-reduced-motion: reduce) {
   .kenburns, .hs .ring, .fx.on .fx-dot, #fx-sheen.run, .inquiry[open], .inquiry.sent .sent-msg,
-  .coach .ic, .hint .hand, .pano-spot .ring { animation: none; }
+  .coach .ic, .hint .hand, .pano-spot .ring, #coach.show { animation: none; }
   .plan { transition-duration: .01s; }
   .tour-fx { animation-duration: .01s; }
 }
