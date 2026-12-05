@@ -1,2 +1,4 @@
 .vercel
 .DS_Store
+img/pano/raw/
+tools/assets/*.hdr
