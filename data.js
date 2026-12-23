@@ -22,6 +22,7 @@ const LAYOUTS = {
   },
   B: {
     label: 'Двособен стан', bedrooms: 2, facing: 'Југозапад', w: 12, h: 6,
+    balcony: { room: 'living', door: 3.2, w: 4.4, d: 1.4 },
     exterior: ['n', 'w'],                 // крајниот стан на катот: и левиот ѕид е фасада
     rooms: [
       { id: 'living',   name: 'Дневна и кујна', scene: 'living',  x: 5,   y: 0,   w: 7,   h: 6 },
@@ -33,6 +34,7 @@ const LAYOUTS = {
   },
   C: {
     label: 'Студио', bedrooms: 0, facing: 'Исток', w: 7.6, h: 5,
+    balcony: { room: 'living', door: 2.8, w: 4.0, d: 1.4 },
     rooms: [
       { id: 'living', name: 'Студио', scene: 'studio', x: 0,   y: 0,   w: 5.4, h: 5 },
       { id: 'bath',   name: 'Бања',   scene: 'bath',   x: 5.4, y: 0,   w: 2.2, h: 2.4 },
@@ -140,99 +142,123 @@ const COL = {
   dark: '#4a4541', green: '#6f9058', rug: '#ece1cf', glass: 'rgba(160,205,228,.45)',
 };
 
-// Мебел во планот, во метри релативно на собата
+// Мебел во планот, во метри релативно на собата. Вратите мора да останат слободни:
+// по секоја промена пушти  node tools/blender/check-plan.mjs
 function furnishPlan(r) {
   const w = r.w, h = r.h, I = [];
   const add = (x, y, fw, fd, fh, c, z0 = 0, cls = '', kind = '') => I.push({ x, y, w: fw, d: fd, h: fh, c, z0, cls, kind });
+  // кревет со глава на левиот ѕид: x, y = горен лев агол, bw = ширина (по y), len = должина (по x)
+  const bed = (x, y, bw, len = 2.0) => {
+    const two = bw > 1.2, ph = two ? bw / 2 - 0.12 : bw - 0.2;
+    add(x, y, 0.08, bw, 0.95, COL.wood, 0, '', 'headboard');
+    add(x + 0.08, y, len, bw, 0.3, COL.woodL, 0, '', 'bedframe');
+    add(x + 0.1, y + 0.04, len - 0.06, bw - 0.08, 0.18, COL.white, 0.3, '', 'mattress');
+    add(x + 0.85, y + 0.02, len - 0.79, bw - 0.04, 0.04, COL.sage, 0.48, '', 'throw');
+    add(x + 0.16, y + 0.1, 0.38, ph, 0.12, COL.white, 0.48, '', 'pillow');
+    if (two) add(x + 0.16, y + bw - 0.1 - ph, 0.38, ph, 0.12, COL.white, 0.48, '', 'pillow');
+  };
+  // дневен агол: ТВ на левиот ѕид, фотелја, тепих, масичка и софа со лице кон ТВ; dx, dy = поместување
+  const lounge = (dx, dy) => {
+    add(3.45 + dx, 2.2 + dy, 1.75, 2.5, 0.01, COL.rug, 0, '', 'rug');
+    add(0.08, 2.375 + dy, 0.4, 1.85, 0.5, COL.wood, 0, '', 'tvunit');
+    add(4.98 + dx, 2.3 + dy, 0.95, 2.3, 0.42, COL.sofa, 0, '', 'sofa');
+    add(5.71 + dx, 2.3 + dy, 0.22, 2.3, 0.8, COL.sofa, 0, '', 'sofaback');
+    add(3.8 + dx, 2.85 + dy, 0.6, 1.2, 0.39, COL.woodL, 0, '', 'coffee');
+    add(2.55 + dx, 1.5 + dy, 0.75, 0.8, 0.45, COL.dark, 0, '', 'armchair');
+  };
+  const dining = (x, y) => {                         // маса со четири столчиња
+    add(x, y, 1.5, 0.8, 0.74, COL.woodL, 0, '', 'table');
+    for (const cx of [x + 0.15, x + 0.9]) {
+      add(cx, y - 0.38, 0.45, 0.5, 0.46, COL.sofa, 0, '', 'chair');
+      add(cx, y + 0.68, 0.45, 0.5, 0.46, COL.sofa, 0, '', 'chair2');
+    }
+  };
+  const kitchen = x => {                             // иста кујна во секој стан: 3.6 m + високи елементи, по долниот ѕид
+    add(x, h - 0.67, 3.6, 0.6, 0.9, COL.white, 0, '', 'kitchen');
+    add(x + 3.6, h - 0.67, 1.2, 0.6, 1.25, COL.woodL, 0, '', 'tallunits');
+  };
   switch (r.scene) {
     case 'bedroom': {
-      if (r.id === 'bedroom2') {                     // детска: два кревета, како во 360° погледот
-        for (const bx of [0.25, w - 1.15]) {
-          add(bx, 0.18, 0.9, 0.08, 0.8, COL.wood, 0, '', 'headboard');
-          add(bx, 0.26, 0.9, 1.9, 0.3, COL.woodL, 0, '', 'bedframe');
-          add(bx + 0.04, 0.3, 0.82, 1.8, 0.16, COL.white, 0.3, '', 'mattress');
-          add(bx + 0.06, 0.36, 0.7, 0.3, 0.1, COL.white, 0.46, '', 'pillow');
-        }
-        add(w / 2 - 0.25, 0.2, 0.5, 0.4, 0.5, COL.wood, 0, '', 'nightstand');
-        add(w - 0.62, Math.max(2.2, h - 0.75), 0.55, 0.6, 1.1, COL.white, 0, '', 'dresser');
+      if (r.id === 'bedroom2') {                     // детска: два кревета по должина, вратата е на десниот ѕид во средината
+        bed(0.1, 0.09, 0.85, 1.95);
+        bed(0.1, h - 0.94, 0.85, 1.95);
+        add(0.1, h / 2 - 0.25, 0.4, 0.5, 0.45, COL.wood, 0, '', 'nightstand');
+        add(0.75, h / 2 - 0.36, 1.35, 0.72, 0.01, COL.rug, 0, '', 'rug');
+        add(2.4, 0.09, 0.85, 0.3, 1.2, COL.white, 0, '', 'shelf');
+        add(2.4, h - 0.54, 0.85, 0.45, 0.8, COL.white, 0, '', 'dresser');
         break;
       }
-      const bx = w / 2 - 0.9;
-      add(bx - 0.3, 0.9, 2.4, 1.5, 0.01, COL.rug, 0, '', 'rug');
-      add(bx, 0.18, 1.8, 0.08, 0.95, COL.wood, 0, '', 'headboard');
-      add(bx, 0.26, 1.8, 2.0, 0.3, COL.woodL, 0, '', 'bedframe');
-      add(bx + 0.05, 0.3, 1.7, 1.9, 0.18, COL.white, 0.3, '', 'mattress');
-      add(bx + 0.02, 0.95, 1.76, 1.25, 0.04, COL.sage, 0.48, '', 'throw');
-      add(bx + 0.12, 0.36, 0.7, 0.35, 0.12, COL.white, 0.48, '', 'pillow');
-      add(bx + 0.98, 0.36, 0.7, 0.35, 0.12, COL.white, 0.48, '', 'pillow');
-      if (bx - 0.55 > 0.05) add(bx - 0.55, 0.2, 0.45, 0.4, 0.5, COL.wood, 0, '', 'nightstand');
-      if (bx + 2.4 < w - 0.05) add(bx + 1.9, 0.2, 0.45, 0.4, 0.5, COL.wood, 0, '', 'nightstand');
-      if (h >= 3.5) {                                // доволно длабока соба: плакар по долниот ѕид, вратите остануваат слободни
-        add(0.1, h - 0.67, 2.3, 0.6, 1.15, COL.white, 0, '', 'wardrobe');
+      if (h >= 3.5) {                                // тип А: врати на десниот и на долниот ѕид
+        add(0.9, 0.35, 1.9, 2.0, 0.01, COL.rug, 0, '', 'rug');
+        bed(0.1, 0.52, 1.7);
+        add(0.1, 0.09, 0.45, 0.38, 0.5, COL.wood, 0, '', 'nightstand');
+        add(0.1, 2.27, 0.45, 0.38, 0.5, COL.wood, 0, '', 'nightstand');
+        add(0.1, h - 0.67, 2.3, 0.6, 1.25, COL.white, 0, '', 'wardrobe');
         break;
       }
-      const wy = Math.min(1.0, h - 1.2);
-      add(w - 0.62, wy, 0.55, Math.min(2.2, h - wy - 0.15), 1.15, COL.white, 0, '', 'wardrobe');
+      add(0.9, 0.65, 1.7, 1.9, 0.01, COL.rug, 0, '', 'rug');   // тип Б: врата долу десно, лизгачки плакар над неа
+      bed(0.1, 0.75, 1.6);
+      add(0.1, 0.32, 0.45, 0.38, 0.5, COL.wood, 0, '', 'nightstand');
+      add(0.1, 2.4, 0.45, 0.38, 0.5, COL.wood, 0, '', 'nightstand');
+      add(w - 0.65, 0.3, 0.58, 1.78, 1.25, COL.white, 0, '', 'wardrobe');
       break;
     }
     case 'living': {
       if (w === 6) {                                 // тип А: ТВ меѓу двете врати, софа спроти него, кујна по долниот ѕид
-        add(3.45, 2.2, 1.75, 2.5, 0.01, COL.rug, 0, '', 'rug');
-        add(0.08, 2.375, 0.4, 1.85, 0.5, COL.wood, 0, '', 'tvunit');
-        add(4.98, 2.3, 0.95, 2.3, 0.42, COL.sofa, 0, '', 'sofa');
-        add(5.71, 2.3, 0.22, 2.3, 0.8, COL.sofa, 0, '', 'sofaback');
-        add(3.8, 2.85, 0.6, 1.2, 0.39, COL.woodL, 0, '', 'coffee');
-        add(2.55, 1.5, 0.75, 0.8, 0.45, COL.dark, 0, '', 'armchair');
-        add(3.95, 0.65, 1.5, 0.8, 0.74, COL.woodL, 0, '', 'table');
-        for (const cx of [4.1, 4.85]) {
-          add(cx, 0.27, 0.45, 0.5, 0.46, COL.sofa, 0, '', 'chair');
-          add(cx, 1.33, 0.45, 0.5, 0.46, COL.sofa, 0, '', 'chair2');
-        }
-        add(1.13, 5.33, 3.6, 0.6, 0.9, COL.white, 0, '', 'kitchen');
-        add(4.73, 5.33, 1.2, 0.6, 1.25, COL.woodL, 0, '', 'tallunits');
+        lounge(0, 0);
+        dining(3.95, 0.65);
+        kitchen(1.13);
         add(5.5, 4.75, 0.34, 0.34, 1.2, COL.woodL, 0, 'round', 'floorlamp');
         add(0.2, 0.3, 0.5, 0.5, 0.85, COL.green, 0, 'round', 'plant');
         break;
       }
-      add(w * 0.08, h * 0.45, 2.6, 1.9, 0.01, COL.rug, 0, '', 'rug');
-      add(w * 0.12, h * 0.75, 2.4, 0.85, 0.42, COL.sofa, 0, '', 'sofa');
-      add(w * 0.12, h * 0.75 + 0.65, 2.4, 0.22, 0.8, COL.sofa, 0, '', 'sofaback');
-      add(w * 0.12 + 0.8, h * 0.53, 0.8, 0.5, 0.35, COL.woodL, 0, '', 'coffee');
-      add(w * 0.12 + 0.2, h * 0.3, 2.0, 0.4, 0.5, COL.dark, 0, '', 'tvunit');
-      add(w * 0.55, 1.05, 1.1, 0.85, 0.74, COL.woodL, 0, '', 'table');
-      add(w * 0.55 + 0.15, 0.62, 0.38, 0.36, 0.46, COL.dark, 0, '', 'chair');
-      add(w * 0.55 + 0.6, 0.62, 0.38, 0.36, 0.46, COL.dark, 0, '', 'chair');
-      add(w * 0.55 + 0.15, 1.98, 0.38, 0.36, 0.46, COL.dark, 0, '', 'chair2');
-      add(w * 0.55 + 0.6, 1.98, 0.38, 0.36, 0.46, COL.dark, 0, '', 'chair2');
-      add(w - 0.66, 2.6, 0.6, h * 0.5 - 0.4, 0.9, COL.white, 0, '', 'kitchen');
-      add(w - 0.66, 2.6 + h * 0.5 - 0.4, 0.6, 0.7, 1.25, COL.white, 0, '', 'fridge');
-      add(w - 0.6, h - 0.6, 0.42, 0.42, 0.85, COL.green, 0, 'round', 'plant');
+      lounge(-1.7, -1.0);                            // тип Б: софата ја дели дневната од трпезаријата, вратата е под ТВ-то
+      dining(5.15, 1.6);
+      kitchen(2.13);
+      add(3.75, 3.72, 0.34, 0.34, 1.2, COL.woodL, 0, 'round', 'floorlamp');
+      add(6.3, 0.25, 0.5, 0.5, 0.85, COL.green, 0, 'round', 'plant');
       break;
     }
-    case 'studio': {
-      add(0.2, 0.2, 1.6, 0.08, 0.9, COL.wood, 0, '', 'headboard');
-      add(0.2, 0.28, 1.6, 2.0, 0.3, COL.woodL, 0, '', 'bedframe');
-      add(0.25, 0.32, 1.5, 1.9, 0.16, COL.white, 0.3, '', 'mattress');
-      add(0.22, 0.95, 1.56, 1.25, 0.04, COL.sage, 0.46, '', 'throw');
-      add(1.98, 0.2, 0.08, 2.3, 1.25, COL.wood, 0, '', 'slats');
-      add(2.4, h * 0.55, 2.6, 1.9, 0.01, COL.rug, 0, '', 'rug');
-      add(2.6, h - 1.1, 2.0, 0.8, 0.42, COL.sofa, 0, '', 'sofa');
-      add(2.6, h - 0.5, 2.0, 0.2, 0.78, COL.sofa, 0, '', 'sofaback');
-      add(3.2, h * 0.6, 0.8, 0.5, 0.35, COL.woodL, 0, '', 'coffee');
-      add(w - 0.66, 0.3, 0.6, 2.2, 0.9, COL.white, 0, '', 'kitchen');
+    case 'studio': {                                 // тип В: летвите со ТВ го одделуваат креветот од софата
+      bed(0.1, 0.62, 1.6);
+      add(0.1, 0.12, 0.45, 0.38, 0.5, COL.wood, 0, '', 'nightstand');
+      add(2.36, 0.8, 0.06, 1.75, 1.25, COL.wood, 0, '', 'slats');
+      add(2.43, 0.8, 0.4, 1.75, 0.5, COL.wood, 0, '', 'tvunit');
+      add(2.95, 0.7, 1.7, 2.1, 0.01, COL.rug, 0, '', 'rug');
+      add(4.38, 0.75, 0.95, 2.0, 0.42, COL.sofa, 0, '', 'sofa');
+      add(5.11, 0.75, 0.22, 2.0, 0.8, COL.sofa, 0, '', 'sofaback');
+      add(3.35, 1.2, 0.6, 1.1, 0.39, COL.woodL, 0, '', 'coffee');
+      add(0.12, 2.92, 1.1, 0.7, 0.74, COL.woodL, 0, '', 'table');
+      add(0.45, 2.45, 0.45, 0.5, 0.46, COL.sofa, 0, '', 'chair');
+      add(1.08, 3.05, 0.5, 0.45, 0.46, COL.sofa, 0, '', 'chair3');
+      kitchen(0.53);
       break;
     }
     case 'bath': {
-      add(0.1, 0.1, 0.9, 0.9, 0.05, COL.white, 0, '', 'showertray');
-      add(1.0, 0.1, 0.04, 0.9, 1.15, COL.glass, 0, 'glass', 'showerglass');
-      add(w - 0.55, 0.15, 0.4, 0.55, 0.42, COL.white, 0, 'round', 'toilet');
-      add(0.1, h - 0.55, Math.min(1.0, w - 0.2), 0.45, 0.85, COL.wood, 0, '', 'vanity');
-      add(0.3, h - 0.5, 0.45, 0.34, 0.1, COL.white, 0.85, 'round', 'basin');
+      const b = w < 2, t = b ? 0.8 : 0.9;            // туш горе лево, тоалет горе десно; тип Б е потесен
+      add(0.07, 0.07, t, t, 0.05, COL.white, 0, '', 'showertray');
+      if (b) add(0.07 + t, 0.07, 0.03, t, 1.2, COL.glass, 0, 'glass', 'showerglass');       // влез од страната без стакло
+      else add(0.07, 0.07 + t, t, 0.03, 1.2, COL.glass, 0, 'glass', 'showerglass');
+      add(w - (b ? 0.5 : 0.75), 0.07, 0.38, 0.54, 0.42, COL.white, 0, 'round', 'toilet');
+      const [vx, vy, vd, vw] = b ? [w - 0.41, 0.78, 0.34, 0.5] : [0.07, 1.15, 0.46, 1.0];
+      add(vx, vy, vd, vw, 0.85, COL.wood, 0, '', 'vanity');
+      add(vx + vd * 0.14, vy + vw / 2 - 0.2, vd * 0.72, 0.4, 0.1, COL.white, 0.85, 'round', 'basin');
+      if (r.y > 0) add(w - 0.67, h - 0.67, 0.6, 0.6, 0.85, COL.white, 0, '', 'washer');   // само кај А: вратата е на десниот ѕид
       break;
     }
-    case 'hall': {
-      add(0.2, h - 0.45, w - 0.4, 0.38, 0.9, COL.woodL, 0, '', 'shoecabinet');
-      add(0.3, 0.3, 0.36, 0.36, 0.7, COL.green, 0, 'round', 'plant');
+    case 'hall': {                                   // влезната врата е секогаш на долниот ѕид
+      const door = mid => add(mid - 0.45, h - 0.13, 0.9, 0.05, 1.2, COL.dark, 0, '', 'entrydoor');
+      if (w === 1.8) {                               // тип А
+        door(0.75);
+        add(w - 0.37, 1.7, 0.3, 0.6, 0.9, COL.woodL, 0, '', 'shoecabinet');
+      } else if (w === 1.6) {                        // тип Б
+        door(0.8);
+        add(0.07, 1.12, 0.3, 0.95, 0.9, COL.woodL, 0, '', 'shoecabinet');
+      } else {                                       // тип В: плакар на десниот ѕид
+        door(0.9);
+        add(w - 0.67, 0.72, 0.6, 1.8, 1.25, COL.white, 0, '', 'wardrobe');
+        add(0.07, 1.82, 0.3, 0.62, 0.9, COL.woodL, 0, '', 'shoecabinet');
+      }
       break;
     }
   }
