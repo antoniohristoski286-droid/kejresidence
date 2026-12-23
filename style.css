@@ -2,10 +2,6 @@
    Кеј Резиденс — стилови
    ========================================================= */
 
-/* Овие две променливи ги анимираме за 2D ↔ 3D преминот на планот */
-@property --rx { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
-@property --rz { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
-
 :root {
   --ink: #16181d;
   --paper: #f3eee6;
@@ -289,50 +285,11 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 }
 
 .plan-wrap { position: absolute; top: 70px; left: 0; right: 400px; bottom: 90px; }
-.plan {
-  position: absolute; left: 50%; top: 50%;
-  transform-style: preserve-3d;
-  transform: rotateX(var(--rx)) rotateZ(var(--rz));
-  transition: --rx 1.4s cubic-bezier(.65, 0, .25, 1), --rz 1.4s cubic-bezier(.65, 0, .25, 1);
-}
-.plan.is3d { --rx: 56deg; --rz: -36deg; }
-
-.plan-shadow {
-  position: absolute; border-radius: 30px;
-  background: rgba(70, 50, 30, .28); filter: blur(28px);
-}
-.tile {
-  position: absolute; cursor: pointer;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .05);
-}
-.tile.wood { background: repeating-linear-gradient(90deg, #e6cda9 0 13px, #dcc19b 13px 14px); }
-.tile.tiles {
-  background-color: #e6e2db;
-  background-image: linear-gradient(rgba(0, 0, 0, .07) 1px, transparent 1px),
-                    linear-gradient(90deg, rgba(0, 0, 0, .07) 1px, transparent 1px);
-  background-size: 12px 12px;
-}
-.tile::after { content: ''; position: absolute; inset: 0; background: rgba(233, 180, 106, 0); transition: background .25s; }
-.tile:hover::after, .tile.hl::after { background: rgba(233, 160, 70, .32); }
-
-/* 3D кутии во планот (мебел, ѕидови) */
-.b3 { position: absolute; transform-style: preserve-3d; pointer-events: none; }
-.b3 .f { position: absolute; background: var(--c); transform-origin: 0 0; }
-.b3 .top { left: 0; top: 0; width: 100%; height: 100%; }
-.b3 .n, .b3 .s { transform: rotateX(90deg); }
-.b3 .w, .b3 .e { transform: rotateY(-90deg); }
-.b3 .n { box-shadow: inset 0 0 0 999px rgba(0, 0, 0, .04); }
-.b3 .s { box-shadow: inset 0 0 0 999px rgba(0, 0, 0, .10); }
-.b3 .w { box-shadow: inset 0 0 0 999px rgba(0, 0, 0, .07); }
-.b3 .e { box-shadow: inset 0 0 0 999px rgba(0, 0, 0, .16); }
-.b3.wall { --c: #faf7f2; }
-.b3.wall .top { background: #b9ae9f; }
-.b3.slab { --c: #f7f3ed; }
-.b3.glass .f { background: rgba(160, 205, 228, .45); }
-.b3.round .top { border-radius: 50%; }
+.plan-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.plan-none { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 24px; text-align: center; color: #6b665e; }
 
 .pin {
-  position: absolute; width: 0; height: 0; transform-style: preserve-3d;
+  position: absolute; left: 0; top: 0; width: 0; height: 0;
 }
 .pin button {
   position: absolute; left: 0; top: 0; transform: translate(-50%, -50%);
@@ -827,7 +784,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
   .specs { margin: 14px 0; }
   .specs div { padding: 9px 6px; }
   .specs b { font-size: 16px; }
-  .apt-card .roomlist, .apt-card .rooms-h { display: none; }
+  #view-apartment:not(.no-plan) :is(.roomlist, .rooms-h) { display: none; }
   .thumbs {
     grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 40%;
     overflow-x: auto; margin: 0 -20px 4px; padding: 0 20px 6px; scroll-padding: 0 20px;
@@ -879,7 +836,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
   .floor-rail button { padding: 2px 8px 2px 6px; font-size: 11.5px; }
   .drawer { top: 70px; bottom: 12px; }
   .apt-card { width: 320px; padding: 18px; }
-  .apt-card .roomlist, .apt-card .rooms-h { display: none; }
+  #view-apartment:not(.no-plan) :is(.roomlist, .rooms-h) { display: none; }
   .plan-wrap { right: 330px; top: 56px; bottom: 60px; }
   .toggle { left: calc((100% - 330px) / 2); bottom: 12px; }
 }
@@ -924,6 +881,5 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 @media (prefers-reduced-motion: reduce) {
   .kenburns, .hs .ring, .fx.on .fx-dot, #fx-sheen.run, .inquiry[open], .inquiry.sent .sent-msg,
   .coach .ic, .hint .hand, .pano-spot .ring, #coach.show { animation: none; }
-  .plan { transition-duration: .01s; }
   .tour-fx { animation-duration: .01s; }
 }

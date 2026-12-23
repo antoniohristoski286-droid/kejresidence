@@ -3,7 +3,7 @@
    Кеј Резиденс — демо
    1) ПОДАТОЦИ   – катови, станови, распореди (менувај тука)
    2) ЗГРАДА     – SVG сцена + катови што светнуваат
-   3) ПЛАН       – 2D/3D план на стан (CSS 3D)
+   3) ПЛАН       – 2D/3D план на стан (plan3d.js, WebGL)
    4) ПРОШЕТКА   – 3D соба низ која се движиш
    5) НАВИГАЦИЈА – премини меѓу екраните
    ========================================================= */
@@ -13,7 +13,7 @@
 const PROJECT = { floors: 11, pricePerM2: 1350, floorPremium: 25 };
 
 // 360° погледи и фотографии за секоја соба во секој тип стан (A, B, C).
-// Рендерирани од самиот модел на станот (tools/render-panos.html): истите мерки,
+// Рендерирани од самиот модел на станот со Blender (tools/blender): истите мерки,
 // врати, прозорци и мебел како во планот. PANO_DATA (img/pano/pano-data.js) ја дава
 // почетната насока и насоките на вратите, пресметани од геометријата.
 for (const [type, L] of Object.entries(LAYOUTS)) {
@@ -21,7 +21,9 @@ for (const [type, L] of Object.entries(LAYOUTS)) {
     const P = window.PANO_DATA && PANO_DATA[type] && PANO_DATA[type][r.id];
     if (!P) continue;
     const key = `${type}-${r.id}`;
-    r.pano = { src: `img/pano/${key}.webp`, preview: `img/pano/${key}-preview.webp`, yaw: P.yaw, pitch: P.pitch, doors: P.doors };
+    // телефон: 4096 px (4 пати помалку меморија), поголем екран: полна резолуција
+    const small = Math.min(screen.width, screen.height) < 600;
+    r.pano = { src: `img/pano/${key}${small ? '-4k' : ''}.webp`, preview: `img/pano/${key}-preview.webp`, yaw: P.yaw, pitch: P.pitch, doors: P.doors };
     r.photo = { src: `img/rooms/${key}.webp`, thumb: `img/rooms/${key}-1280.webp` };
   }
 }
@@ -460,8 +462,8 @@ function openAbout() {
     <p class="body">Станбена зграда со ${PROJECT.floors} ката на самиот кеј, со поглед кон реката и планините.
       Секој стан има балкон, подно греење и паркинг место во подземната гаража.</p>
     <p class="body">Ова е <b>демо</b> проект: фотографијата на зградата е генерирана со AI,
-      3D плановите се изработени со CSS, а 360° погледите и фотографиите од собите се
-      примери од Poly Haven (CC0). За вистински проект тука одат 360° снимки од самите станови.</p>
+      а плановите и 360° погледите се изработени од 3D моделот на секој стан, со истите мерки и мебел
+      (модели и текстури: Poly Haven, CC0). За готов објект тука може да одат и 360° снимки од самите станови.</p>
     <div class="kpis">
       <div><b>${PROJECT.floors}</b><span>ката</span></div>
       <div><b>${APTS.length}</b><span>станови</span></div>
@@ -474,95 +476,114 @@ function openAbout() {
 
 const WALL_H = 1.3;   // висина на ѕидовите во пресекот (m)
 const WALL_T = 0.14;  // дебелина на ѕид (m)
-// Кутија во планот: x/y/w/d/h во метри, S = пиксели по метар
-function box3(parent, x, y, w, d, h, S, { cls = '', color = null, z0 = 0 } = {}) {
-  const W = w * S, D = d * S, H = h * S;
-  const b = el('div', 'b3 ' + cls);
-  Object.assign(b.style, { left: x * S + 'px', top: y * S + 'px', width: W + 'px', height: D + 'px', transform: `translateZ(${z0 * S}px)` });
-  if (color) b.style.setProperty('--c', color);
-  b.innerHTML =
-    `<i class="f top" style="transform:translateZ(${H}px)"></i>` +
-    `<i class="f n" style="left:0;top:0;width:${W}px;height:${H}px"></i>` +
-    `<i class="f s" style="left:0;top:${D}px;width:${W}px;height:${H}px"></i>` +
-    `<i class="f w" style="left:0;top:0;width:${H}px;height:${D}px"></i>` +
-    `<i class="f e" style="left:${W}px;top:0;width:${H}px;height:${D}px"></i>`;
-  parent.appendChild(b);
-  return b;
+// Сè што се црта на планот, како кутии во метри: ѕидови, прозорци, балкон, мебел
+function planBoxes(L) {
+  const t = WALL_T, out = [{ x: -0.25, y: -0.25, w: L.w + 0.5, d: L.h + 0.5, h: 0.29, z0: -0.3, cls: 'slab', color: '#f7f3ed' }];
+  const add = (x, y, w, d, h, cls, color, z0 = 0, top = null) => out.push({ x, y, w, d, h, cls, color, z0, top });
+  const wall = (x, y, w, d, h) => add(x, y, w, d, h, 'wall', '#faf7f2', 0, '#b9ae9f');
+  for (const r of L.rooms) for (const f of furnishPlan(r)) add(r.x + f.x, r.y + f.y, f.w, f.d, f.h, f.cls, f.c, f.z0);
+  for (const g of L.walls) {
+    if (g.o === 'h') wall(g.a - t / 2, g.c - t / 2, g.b - g.a + t, t, WALL_H);
+    else wall(g.c - t / 2, g.a - t / 2, t, g.b - g.a + t, WALL_H);
+  }
+  for (const w of L.windows) {
+    const a = w.mid - w.half, len = w.half * 2;
+    const sill = w.balcony ? 0.06 : 0.45;                     // балконска врата: стакло до под
+    const seg = (thick, h, z0, fn) => (w.o === 'h' ? fn(a, w.c - thick / 2, len, thick, h, z0) : fn(w.c - thick / 2, a, thick, len, h, z0));
+    seg(t, sill, 0, wall);
+    seg(0.04, WALL_H - sill, sill, (x, y, ww, d, h, z0) => add(x, y, ww, d, h, 'glass', '#a0cde4', z0));
+  }
+  if (L.balcony) {                                            // балкон со стаклена ограда
+    const B = L.balcony, r = L.rooms.find(q => q.id === B.room), x = r.x + r.w / 2 - B.w / 2, y = -0.25 - B.d, g = 0.04;
+    add(x, y, B.w, B.d, 0.25, 'slab', '#d8d2c8', -0.3);
+    for (const [gx, gy, gw, gd] of [[x, y, B.w, g], [x, y + g, g, B.d - g], [x + B.w - g, y + g, g, B.d - g]]) {
+      add(gx, gy, gw, gd, 0.9, 'glass', '#a0cde4', -0.05);
+      add(gx, gy, gw, gd, 0.05, 'rail', '#4a4d52', 0.85);
+    }
+  }
+  return out;
 }
+
+const VIEW = { '2d': [0, 0], '3d': [56, -36] };
+const TURN_MS = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100;
+const plan3 = { api: null, pins: [], rooms: [], timer: 0 };
 
 function renderPlan(apt, animateTo3D) {
-  const wrap = $('#plan-wrap');
-  wrap.innerHTML = '';
-  const L = apt.layout;
+  const wrap = $('#plan-wrap'), L = apt.layout;
+  const bal = L.balcony ? L.balcony.d : 0;                    // балконот е над горниот ѕид
   const cw = wrap.clientWidth || innerWidth, ch = wrap.clientHeight || innerHeight;
   const fill = isPhone() ? 0.82 : 0.66;
-  const S = Math.max(16, Math.min(cw * fill / L.w, ch * 0.72 / L.h, 78));
-  const plan = el('div', 'plan');
-  Object.assign(plan.style, { width: L.w * S + 'px', height: L.h * S + 'px', marginLeft: -L.w * S / 2 + 'px', marginTop: -L.h * S / 2 + 'px' });
+  const turned = (L.w + 0.5) * Math.cos(Math.PI / 5) + (L.h + bal + 0.5) * Math.sin(Math.PI / 5);   // ширина кога е свртен 36°
+  const S = Math.max(16, Math.min(cw * fill / L.w, cw * 0.95 / turned, ch * 0.72 / (L.h + bal), 78));
+  clearTimeout(plan3.timer);
 
-  const shadow = el('div', 'plan-shadow');
-  Object.assign(shadow.style, { left: -S * 0.5 + 'px', top: -S * 0.5 + 'px', width: (L.w + 1) * S + 'px', height: (L.h + 1) * S + 'px', transform: `translateZ(${-S * 0.45}px)` });
-  plan.appendChild(shadow);
-  box3(plan, -0.25, -0.25, L.w + 0.5, L.h + 0.5, 0.29, S, { cls: 'slab', z0: -0.3 });
-
-  for (const r of L.rooms) {
-    const t = el('div', 'tile ' + (r.scene === 'bath' ? 'tiles' : 'wood'));
-    Object.assign(t.style, { left: r.x * S + 'px', top: r.y * S + 'px', width: r.w * S + 'px', height: r.h * S + 'px' });
-    t.dataset.room = r.id;
-    t.addEventListener('click', () => enterTour(r.id));
-    t.addEventListener('pointerenter', mouseOnly(() => hlRoom(r.id, true)));
-    t.addEventListener('pointerleave', mouseOnly(() => hlRoom(r.id, false)));
-    plan.appendChild(t);
-    for (const f of furnishPlan(r)) {
-      box3(plan, r.x + f.x, r.y + f.y, f.w, f.d, f.h, S, { cls: f.cls, color: f.c, z0: f.z0 });
+  if (!plan3.api) {                                           // едно платно за сите станови
+    const canvas = el('canvas', 'plan-canvas');
+    canvas.setAttribute('aria-hidden', 'true');               // собите се достапни преку ознаките и списокот
+    wrap.replaceChildren(canvas);
+    plan3.api = Plan3D(canvas, { onFrame: placePins });
+    if (!plan3.api) {
+      $('#view-apartment').classList.add('no-plan');          // на телефон го покажува списокот со соби
+      wrap.replaceChildren(el('p', 'plan-none', 'Планот не може да се прикаже на овој уред. Изберете соба од списокот.'));
+      return;
     }
+    const roomAt = e => {
+      const b = canvas.getBoundingClientRect(), p = plan3.api.pick(e.clientX - b.left, e.clientY - b.top);
+      return plan3.rooms.find(r => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h);
+    };
+    let over = null;
+    const hover = r => {
+      if (r === over) return;
+      if (over) hlRoom(over.id, false);
+      if (r) hlRoom(r.id, true);
+      over = r;
+      canvas.style.cursor = r ? 'pointer' : '';
+    };
+    canvas.addEventListener('pointermove', mouseOnly(e => hover(roomAt(e) || null)));
+    canvas.addEventListener('pointerleave', () => hover(null));
+    canvas.addEventListener('click', e => { const r = roomAt(e); if (r) enterTour(r.id); });
   }
-  const t = WALL_T;
-  for (const g of L.walls) {
-    if (g.o === 'h') box3(plan, g.a - t / 2, g.c - t / 2, g.b - g.a + t, t, WALL_H, S, { cls: 'wall' });
-    else box3(plan, g.c - t / 2, g.a - t / 2, t, g.b - g.a + t, WALL_H, S, { cls: 'wall' });
-  }
-  for (const wdw of L.windows) {
-    const a = wdw.mid - wdw.half, len = wdw.half * 2;
-    if (wdw.o === 'h') {
-      box3(plan, a, wdw.c - t / 2, len, t, 0.45, S, { cls: 'wall' });
-      box3(plan, a, wdw.c - 0.02, len, 0.04, WALL_H - 0.45, S, { cls: 'glass', z0: 0.45 });
-    } else {
-      box3(plan, wdw.c - t / 2, a, t, len, 0.45, S, { cls: 'wall' });
-      box3(plan, wdw.c - 0.02, a, 0.04, len, WALL_H - 0.45, S, { cls: 'glass', z0: 0.45 });
-    }
-  }
-  // Ознаки (pins) — секогаш свртени кон камерата
-  for (const r of L.rooms) {
-    const p = el('div', 'pin');
-    p.dataset.room = r.id;
-    Object.assign(p.style, {
-      left: (r.x + r.w / 2) * S + 'px', top: (r.y + r.h / 2) * S + 'px',
-      transform: `translateZ(${S * 1.9}px) rotateZ(calc(var(--rz) * -1)) rotateX(calc(var(--rx) * -1))`,
-    });
-    p.innerHTML = `<button><span class="ring"></span>${r.name}</button>`;
-    $('button', p).addEventListener('click', () => enterTour(r.id));
-    $('button', p).addEventListener('pointerenter', mouseOnly(() => hlRoom(r.id, true)));
-    $('button', p).addEventListener('pointerleave', mouseOnly(() => hlRoom(r.id, false)));
-    plan.appendChild(p);
-  }
-  wrap.appendChild(plan);
+  plan3.rooms = L.rooms;
+  plan3.pins.forEach(p => p.node.remove());
+  plan3.pins = L.rooms.map(r => {                             // ознаки над собите, секогаш свртени кон Вас
+    const node = el('div', 'pin');
+    node.dataset.room = r.id;
+    node.innerHTML = `<button><span class="ring"></span>${r.name}</button>`;
+    const b = $('button', node);
+    b.addEventListener('click', () => enterTour(r.id));
+    b.addEventListener('pointerenter', mouseOnly(() => hlRoom(r.id, true)));
+    b.addEventListener('pointerleave', mouseOnly(() => hlRoom(r.id, false)));
+    wrap.appendChild(node);
+    return { node, x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  });
+  plan3.api.setScene({
+    boxes: planBoxes(L), cx: L.w / 2, cy: (L.h - bal) / 2, shadow: [-0.25, -0.25, L.w + 0.5, L.h + 0.5],
+    floors: L.rooms.map(r => ({ x: r.x, y: r.y, w: r.w, d: r.h, tiles: r.scene === 'bath', color: r.scene === 'bath' ? '#e6e2db' : '#e6cda9' })),
+  }, S);
 
   if (animateTo3D) {
-    setDim('2d', true);
-    setTimeout(() => setDim('3d'), 450);
+    setDim('2d', true, 0);
+    plan3.timer = setTimeout(() => setDim('3d'), 450);
   } else {
-    setDim(state.dim, true);
+    setDim(state.dim, true, 0);
+  }
+  placePins(plan3.api);                                       // веднаш, без да се чека првиот кадар
+}
+function placePins(p) {
+  for (const { node, x, y } of plan3.pins) {
+    const s = p.project(x, y, 1.9);
+    node.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
   }
 }
-function setDim(dim, silent) {
+function setDim(dim, silent, ms = TURN_MS) {
   if (!silent) state.dim = dim;
-  const plan = $('.plan');
-  if (plan) plan.classList.toggle('is3d', dim === '3d');
+  clearTimeout(plan3.timer);
+  if (plan3.api) plan3.api.turn(...VIEW[dim], ms);
   $$('#dim-toggle button').forEach(b => b.classList.toggle('on', b.dataset.dim === dim));
 }
 function hlRoom(id, on) {
   $$(`#view-apartment [data-room="${id}"]`).forEach(n => n.classList.toggle('hl', on));
+  if (plan3.api) plan3.api.highlight(on ? plan3.rooms.findIndex(r => r.id === id) : -1);
 }
 
 function renderAptCard(apt) {

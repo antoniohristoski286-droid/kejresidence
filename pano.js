@@ -23,8 +23,8 @@ function Pano360(canvas, opts = {}) {
     uniform vec2 res;
     uniform float yaw, pitch, tanHalf, fade;
     const float PI = 3.141592653589793;
-    void main() {
-      vec2 q = (gl_FragCoord.xy * 2.0 - res) / res.y;          // -aspect..aspect, -1..1
+    vec3 look(vec2 px) {
+      vec2 q = (px * 2.0 - res) / res.y;                       // -aspect..aspect, -1..1
       vec3 d = normalize(vec3(q.x * tanHalf, q.y * tanHalf, -1.0));
       float cp = cos(pitch), sp = sin(pitch);
       d = vec3(d.x, d.y * cp - d.z * sp, d.y * sp + d.z * cp);   // поглед горе/долу
@@ -33,7 +33,13 @@ function Pano360(canvas, opts = {}) {
       float lon = atan(d.x, -d.z);
       float lat = asin(clamp(d.y, -1.0, 1.0));
       vec2 uv = vec2(lon / (2.0 * PI) + 0.5, 0.5 - lat / PI);
-      gl_FragColor = vec4(texture2D(tex, uv).rgb * fade, 1.0);
+      return texture2D(tex, uv).rgb;
+    }
+    // Просек од 4 точки во пикселот: ситните детали (паркет, летвички) не треперат при вртење
+    void main() {
+      vec2 p = gl_FragCoord.xy;
+      vec3 c = look(p + vec2(.125, .375)) + look(p + vec2(-.375, .125)) + look(p + vec2(-.125, -.375)) + look(p + vec2(.375, -.125));
+      gl_FragColor = vec4(c * .25 * fade, 1.0);
     }`;
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
   const prog = gl.createProgram();
@@ -260,7 +266,8 @@ function Pano360(canvas, opts = {}) {
   raf = requestAnimationFrame(frame);
   return {
     load, destroy, setGyro,
-    pause: () => { cancelAnimationFrame(raf); raf = 0; },
+    // запира и незавршено вчитување, за пораката „Висока резолуција…“ да не остане над друга соба
+    pause: () => { cancelAnimationFrame(raf); raf = 0; loadToken++; opts.onLoading && opts.onLoading(false); },
     resume: () => { if (!raf) raf = requestAnimationFrame(frame); },
     zoom: f => { zoomBy(f); markMoved(); },
     get gyroOn() { return !!gyro; },

@@ -1,0 +1,122 @@
+"""Рендер на соба од build/<тип>-<соба>.blend (Cycles, GPU).
+
+  Blender -b build/A-living.blend --disable-autoexec -P render_room.py -- flat --yaw 0 --pitch -8 --fov 75 --size 960x600 --spp 64 --out x.png
+  Blender -b build/A-living.blend --disable-autoexec -P render_room.py -- pano --size 8192 --spp 600 --out A-living.png
+  Повеќе насоки одеднаш:  flat --yaw 0,90,180,-90
+yaw: 0 = кон прозорецот (горниот ѕид на планот), + = десно.
+"""
+import argparse
+import json
+import math
+import os
+import sys
+import time
+
+import bpy
+
+ap = argparse.ArgumentParser()
+ap.add_argument('mode', choices=['flat', 'pano'])
+ap.add_argument('--yaw', default='0')
+ap.add_argument('--pitch', type=float, default=-6)
+ap.add_argument('--fov', type=float, default=75)
+ap.add_argument('--size', default='960x600')
+ap.add_argument('--spp', type=int, default=64)
+ap.add_argument('--noise', type=float, default=0.02)
+ap.add_argument('--cam', default='')               # x,y во план-координати (исто како во pano-data)
+ap.add_argument('--exposure', type=float, default=None)
+ap.add_argument('--out', default='preview.png')
+ap.add_argument('--light', default='')            # day=3,view=1,warm=0.2,kelvin=5600
+ap.add_argument('--texlimit', default='OFF')         # ги намалува сите слики, и погледот надвор: само за проби
+ap.add_argument('--small', action='store_true')    # текстури од shrink.py (2K, 8 бита): 4 пати помалку меморија, HDRI останува 8K
+A = ap.parse_args(sys.argv[sys.argv.index('--') + 1:])
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from camera import CAMERA, EYE                      # noqa: E402
+
+sc = bpy.context.scene
+name = os.path.splitext(os.path.basename(bpy.data.filepath))[0]
+cx, cy = [float(v) for v in A.cam.split(',')] if A.cam else CAMERA[name]['spot']
+
+prefs = bpy.context.preferences.addons['cycles'].preferences
+prefs.compute_device_type = 'METAL'
+prefs.get_devices()
+for d in prefs.devices:
+    d.use = d.type == 'METAL'
+sc.render.engine = 'CYCLES'
+c = sc.cycles
+c.device = 'GPU'
+c.samples, c.use_adaptive_sampling, c.adaptive_threshold = A.spp, True, A.noise
+c.use_denoising, c.denoiser = True, 'OPENIMAGEDENOISE'
+c.denoising_input_passes, c.denoising_prefilter = 'RGB_ALBEDO_NORMAL', 'ACCURATE'
+c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces, c.transparent_max_bounces = 12, 6, 4, 6, 24
+c.caustics_reflective = c.caustics_refractive = False
+c.sample_clamp_indirect = 6
+c.blur_glossy = 0.5
+c.use_light_tree = True
+c.texture_limit_render = A.texlimit
+here = os.path.dirname(os.path.abspath(__file__))
+for im in bpy.data.images if A.small else []:           # кешот од shrink.py место оригиналите
+    p = os.path.realpath(bpy.path.abspath(im.filepath)) if im.filepath else ''
+    q = p.replace(os.path.join(here, 'assets'), os.path.join(here, 'build', 'tex'))
+    if q != p and os.path.exists(q):
+        im.filepath = q
+sc.render.use_persistent_data = A.mode == 'flat'
+sc.view_settings.view_transform = 'AgX'
+sc.view_settings.look = 'AgX - Medium High Contrast'
+sc.view_settings.exposure = A.exposure if A.exposure is not None else CAMERA[name].get('exposure', 0)
+sc.render.image_settings.file_format = 'PNG'
+sc.render.image_settings.color_depth = '16' if A.mode == 'pano' else '8'
+
+# Однос меѓу дневната светлина и ламбите: се дотерува тука, без повторно градење на сцената
+L = {**{'day': 3.4, 'view': 1.5, 'warm': 0.30, 'fill': 3.0, 'kelvin': 5600, 'tint': 10}, **CAMERA[name].get('light', {})}
+for kv in filter(None, A.light.split(',')):
+    k, v = kv.split('=')
+    L[k] = float(v)
+nt = sc.world.node_tree.nodes
+nt['light'].inputs[1].default_value, nt['view'].inputs[1].default_value = L['day'], L['view']
+for li in bpy.data.lights:
+    if not (li.type == 'AREA' and li.cycles.is_portal):
+        li.energy *= L['fill'] if li.name.startswith('win_fill') else L['warm']
+sc.view_settings.use_white_balance = True
+sc.view_settings.white_balance_temperature = L['kelvin']
+sc.view_settings.white_balance_tint = L['tint']
+
+cam = bpy.data.cameras.new('cam')
+ob = bpy.data.objects.new('cam', cam)
+sc.collection.objects.link(ob)
+sc.camera = ob
+ob.location = (cx, -cy, EYE)
+cam.clip_start = 0.05
+if A.mode == 'pano':
+    w = int(A.size.split('x')[0])
+    sc.render.resolution_x, sc.render.resolution_y = w, w // 2
+    cam.type = 'PANO'
+    holder = cam if hasattr(cam, 'panorama_type') else cam.cycles
+    holder.panorama_type = 'EQUIRECTANGULAR'
+    yaws = [0.0]
+    pitch = 0
+else:
+    w, h = map(int, A.size.split('x'))
+    sc.render.resolution_x, sc.render.resolution_y = w, h
+    cam.sensor_fit = 'HORIZONTAL'
+    cam.angle = math.radians(A.fov)
+    yaws = [float(v) for v in A.yaw.split(',')]
+    pitch = A.pitch
+sc.render.resolution_percentage = 100
+
+last = [0.0]
+
+
+def progress(stats):                                  # ред на секои 30 секунди, за рендерите во заднина
+    if time.time() - last[0] > 30:
+        last[0] = time.time()
+        print(time.strftime('%H:%M:%S'), stats, flush=True)
+
+
+bpy.app.handlers.render_stats.append(progress)
+base, ext = os.path.splitext(os.path.abspath(A.out))
+for y in yaws:
+    ob.rotation_euler = (math.radians(90 + pitch), 0, -math.radians(y))
+    sc.render.filepath = f'{base}_{y:g}{ext}' if len(yaws) > 1 else base + ext
+    t = time.time()
+    bpy.ops.render.render(write_still=True)
+    print(json.dumps({'done': sc.render.filepath, 'seconds': round(time.time() - t, 1)}))

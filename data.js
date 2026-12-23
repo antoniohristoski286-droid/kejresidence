@@ -2,7 +2,7 @@
 /* =========================================================
    Кеј Резиденс — податоци за становите (заеднички)
    Ги користат и страницата (app.js) и рендерот на 360° погледите
-   (tools/render-panos.html), за планот и 360° погледот да се
+   (tools/blender), за планот и 360° погледот да се
    изградени од истите мерки: соби, врати, прозорци и мебел.
    Мерките се во метри.
    ========================================================= */
@@ -12,6 +12,7 @@
 const LAYOUTS = {
   A: {
     label: 'Едносoбен стан', bedrooms: 1, facing: 'Југ', w: 10, h: 6,
+    balcony: { room: 'living', door: 3.2, w: 4.4, d: 1.4 },   // излез на балкон: ширина на вратата, балкон w × d
     rooms: [
       { id: 'living',  name: 'Дневна и кујна', scene: 'living',  x: 4,   y: 0,   w: 6,   h: 6 },
       { id: 'bedroom', name: 'Спална',         scene: 'bedroom', x: 0,   y: 0,   w: 4,   h: 3.6 },
@@ -77,7 +78,9 @@ function computeWindows(L) {
   const ext = L.exterior || ['n'], out = [];
   for (const r of L.rooms) {
     if (r.scene === 'bath' || r.scene === 'hall') continue;
-    if (ext.includes('n') && r.y === 0) {
+    if (L.balcony && L.balcony.room === r.id) {               // стаклена балконска врата, од под
+      out.push({ o: 'h', c: 0, mid: r.x + r.w / 2, half: L.balcony.door / 2, window: true, balcony: true, room: r.id });
+    } else if (ext.includes('n') && r.y === 0) {
       out.push({ o: 'h', c: 0, mid: r.x + r.w / 2, half: Math.min(1.3, r.w / 2 - 0.55), window: true, room: r.id });
     } else if (ext.includes('w') && r.x === 0) {
       out.push({ o: 'v', c: 0, mid: r.y + r.h / 2, half: Math.min(1.1, r.h / 2 - 0.5), window: true, room: r.id });
@@ -164,11 +167,33 @@ function furnishPlan(r) {
       add(bx + 0.98, 0.36, 0.7, 0.35, 0.12, COL.white, 0.48, '', 'pillow');
       if (bx - 0.55 > 0.05) add(bx - 0.55, 0.2, 0.45, 0.4, 0.5, COL.wood, 0, '', 'nightstand');
       if (bx + 2.4 < w - 0.05) add(bx + 1.9, 0.2, 0.45, 0.4, 0.5, COL.wood, 0, '', 'nightstand');
+      if (h >= 3.5) {                                // доволно длабока соба: плакар по долниот ѕид, вратите остануваат слободни
+        add(0.1, h - 0.67, 2.3, 0.6, 1.15, COL.white, 0, '', 'wardrobe');
+        break;
+      }
       const wy = Math.min(1.0, h - 1.2);
       add(w - 0.62, wy, 0.55, Math.min(2.2, h - wy - 0.15), 1.15, COL.white, 0, '', 'wardrobe');
       break;
     }
     case 'living': {
+      if (w === 6) {                                 // тип А: ТВ меѓу двете врати, софа спроти него, кујна по долниот ѕид
+        add(3.45, 2.2, 1.75, 2.5, 0.01, COL.rug, 0, '', 'rug');
+        add(0.08, 2.375, 0.4, 1.85, 0.5, COL.wood, 0, '', 'tvunit');
+        add(4.98, 2.3, 0.95, 2.3, 0.42, COL.sofa, 0, '', 'sofa');
+        add(5.71, 2.3, 0.22, 2.3, 0.8, COL.sofa, 0, '', 'sofaback');
+        add(3.8, 2.85, 0.6, 1.2, 0.39, COL.woodL, 0, '', 'coffee');
+        add(2.55, 1.5, 0.75, 0.8, 0.45, COL.dark, 0, '', 'armchair');
+        add(3.95, 0.65, 1.5, 0.8, 0.74, COL.woodL, 0, '', 'table');
+        for (const cx of [4.1, 4.85]) {
+          add(cx, 0.27, 0.45, 0.5, 0.46, COL.sofa, 0, '', 'chair');
+          add(cx, 1.33, 0.45, 0.5, 0.46, COL.sofa, 0, '', 'chair2');
+        }
+        add(1.13, 5.33, 3.6, 0.6, 0.9, COL.white, 0, '', 'kitchen');
+        add(4.73, 5.33, 1.2, 0.6, 1.25, COL.woodL, 0, '', 'tallunits');
+        add(5.5, 4.75, 0.34, 0.34, 1.2, COL.woodL, 0, 'round', 'floorlamp');
+        add(0.2, 0.3, 0.5, 0.5, 0.85, COL.green, 0, 'round', 'plant');
+        break;
+      }
       add(w * 0.08, h * 0.45, 2.6, 1.9, 0.01, COL.rug, 0, '', 'rug');
       add(w * 0.12, h * 0.75, 2.4, 0.85, 0.42, COL.sofa, 0, '', 'sofa');
       add(w * 0.12, h * 0.75 + 0.65, 2.4, 0.22, 0.8, COL.sofa, 0, '', 'sofaback');
