@@ -216,7 +216,7 @@ function furnishPlan(r) {
       dining(5.15, 1.6);
       kitchen(2.13);
       add(0.25, 0.4, 0.34, 0.34, 1.2, COL.woodL, 0, 'round', 'floorlamp');
-      add(6.3, 0.25, 0.5, 0.5, 0.85, COL.green, 0, 'round', 'plant');
+      add(6.35, 3.6, 0.5, 0.5, 0.85, COL.green, 0, 'round', 'plant');
       break;
     }
     case 'studio': {                                 // тип В: летвите со ТВ го одделуваат креветот од софата

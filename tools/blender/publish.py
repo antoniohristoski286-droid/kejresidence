@@ -1,6 +1,7 @@
 """Готов рендер → слики за сајтот + насоки на вратите.
 
   python3 tools/blender/publish.py A-living --pano build/A-living.png --photo build/A-living-photo.png
+  python3 tools/blender/publish.py A-bath --pano build/A-bath.png          (фотографијата се вади од панорамата: 'photo' во camera.py)
 Прави img/pano/<соба>.webp (+ -4k, -preview), img/rooms/<соба>.webp (+ -1280) и го дополнува img/pano/pano-data.js.
 Насоките се сметаат од планот (build/plan-<тип>.json) и од местото на камерата: ништо не се внесува рачно.
 """
@@ -10,6 +11,7 @@ import math
 import os
 import re
 
+import numpy as np
 from PIL import Image
 
 from camera import CAMERA, EYE
@@ -24,7 +26,7 @@ HEAD = ('// Го прави tools/blender/publish.py од планот; не с�
 ap = argparse.ArgumentParser()
 ap.add_argument('key')
 ap.add_argument('--pano', required=True)
-ap.add_argument('--photo', required=True)             # сајтот бара фотографија за секоја соба со панорама
+ap.add_argument('--photo')                            # без ова фотографијата се вади од панорамата
 A = ap.parse_args()
 Image.MAX_IMAGE_PIXELS = None
 
@@ -41,7 +43,32 @@ def rgb(path):
     return Image.open(path).convert('RGB')
 
 
-im, ph = rgb(A.pano), rgb(A.photo)
+def still(im, yaw, pitch, fov, w=1920, h=1080):
+    """Обична (перспективна) фотографија исечена од 360° панорамата, со двојно земање примероци."""
+    a = np.asarray(im, np.float32)
+    H, W = a.shape[:2]
+    acc = np.zeros((h, w, 3), np.float32)
+    f = w / 2 / math.tan(math.radians(fov) / 2)
+    ya, pi = math.radians(yaw), math.radians(pitch)
+    for ox, oy in ((.25, .25), (.75, .25), (.25, .75), (.75, .75)):
+        x, y = np.meshgrid((np.arange(w) + ox - w / 2) / f, (h / 2 - np.arange(h) - oy) / f)
+        fwd, up = np.cos(pi) - y * np.sin(pi), np.sin(pi) + y * np.cos(pi)
+        lon, lat = np.arctan2(x, fwd) + ya, np.arctan2(up, np.hypot(x, fwd))
+        u, v = (lon / (2 * np.pi) + .5) * W - .5, (.5 - lat / np.pi) * H - .5
+        u0, v0 = np.floor(u).astype(int), np.clip(np.floor(v).astype(int), 0, H - 2)
+        du, dv = (u - u0)[..., None], (v - v0)[..., None]
+        g = lambda i, j: a[j, i % W]
+        acc += (g(u0, v0) * (1 - du) + g(u0 + 1, v0) * du) * (1 - dv) + (g(u0, v0 + 1) * (1 - du) + g(u0 + 1, v0 + 1) * du) * dv
+    return Image.fromarray((acc / 4 + .5).clip(0, 255).astype(np.uint8))
+
+
+im = rgb(A.pano)
+if A.photo:
+    ph = rgb(A.photo)
+else:
+    if im.width < 8192:
+        raise SystemExit('За фотографија од панорамата треба 8192 px')
+    ph = still(im, *CAMERA[A.key]['photo'])
 if im.width not in (4096, 8192):                      # WebGL1: друга ширина = црна слика во прегледувачот
     raise SystemExit(f'Панорамата мора да е широка 4096 или 8192 px, а е {im.width}')
 if ph.width < 1280:

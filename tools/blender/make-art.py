@@ -1,4 +1,4 @@
-"""Графики за рамките на ѕидот: апстрактни облици и црно-бел пејзаж (од CC0 HDR, Poly Haven).
+"""Графики за рамките на ѕидот: апстрактни облици, гранчиња, виножито (наш цртеж) и црно-бел пејзаж (од CC0 HDR, Poly Haven).
 Пуштање: python make-art.py <montorfano.jpg>   (Pillow + numpy)"""
 import math
 import os
@@ -38,6 +38,45 @@ def shapes():
     Image.fromarray(img.clip(0, 255).astype('uint8')).save(os.path.join(OUT, 'shapes.jpg'), quality=90)
 
 
+def lines():
+    """Две гранчиња со тенка линија."""
+    W, H, S = 1000, 1400, 2
+    img = paper(W, H, (241, 235, 224))
+    m = Image.new('L', (W * S, H * S), 0)
+    d = ImageDraw.Draw(m)
+    for x0, lean, n, top in ((455, -.10, 9, 260), (590, .16, 7, 430)):
+        stem = lambda t: (x0 + lean * 700 * t + 34 * math.sin(3 * t), 1150 - (1150 - top) * t)
+        d.line([(S * a, S * b) for a, b in map(stem, np.linspace(0, 1, 120))], fill=255, width=9)
+        for i in range(n):
+            t = .16 + .84 * i / (n - 1)
+            for sd in (-1, 1) if i < n - 1 else (0,):
+                cx, cy = stem(t)
+                an, ln = math.radians(-90 + sd * 52), 175 * (1.12 - .5 * t)
+                pts = [(S * (cx + ln * u * math.cos(an) - w * ln * .19 * math.sin(math.pi * u) * math.sin(an)),
+                        S * (cy + ln * u * math.sin(an) + w * ln * .19 * math.sin(math.pi * u) * math.cos(an)))
+                       for w, us in ((1, np.linspace(0, 1, 40)), (-1, np.linspace(1, 0, 40))) for u in us]
+                d.line(pts + pts[:1], fill=255, width=9)
+    a = np.asarray(m.resize((W, H), Image.LANCZOS), float)[..., None] / 255 * .9
+    img[:] = img * (1 - a) + np.array((74, 70, 62))[None, None] * a
+    Image.fromarray(img.clip(0, 255).astype('uint8')).save(os.path.join(OUT, 'lines.jpg'), quality=90)
+
+
+def kids():
+    """Виножито и сонце за детската соба (квадрат)."""
+    W, S = 1000, 2
+    img = paper(W, W)
+    for col, box in [((181, 101, 74), 330), ((216, 166, 87), 262), ((95, 122, 134), 194), ((139, 148, 121), 126)]:
+        m = Image.new('L', (W * S, W * S), 0)
+        ImageDraw.Draw(m).arc([S * (500 - box), S * (690 - box), S * (500 + box), S * (690 + box)], 180, 360, fill=255, width=46 * S)
+        a = np.asarray(m.resize((W, W), Image.LANCZOS), float)[..., None] / 255 * .93
+        img[:] = img * (1 - a) + np.array(col)[None, None] * a
+    m = Image.new('L', (W * S, W * S), 0)
+    ImageDraw.Draw(m).ellipse([S * 700, S * 150, S * 830, S * 280], fill=255)
+    a = np.asarray(m.resize((W, W), Image.LANCZOS), float)[..., None] / 255 * .93
+    img[:] = img * (1 - a) + np.array((216, 166, 87))[None, None] * a
+    Image.fromarray(img.clip(0, 255).astype('uint8')).save(os.path.join(OUT, 'kids.jpg'), quality=90)
+
+
 def photo(src):
     im = Image.open(src).convert('L')
     w, h = im.size
@@ -55,5 +94,7 @@ def photo(src):
 
 os.makedirs(OUT, exist_ok=True)
 shapes()
+lines()
+kids()
 if len(sys.argv) > 1:
     photo(sys.argv[1])

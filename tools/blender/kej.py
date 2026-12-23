@@ -372,6 +372,8 @@ def box(name, x0, y0, z0, x1, y1, z1, mat, r=0.002, seg=2, grain='z'):
     box_uv(me, grain)
     ob = new_object(name, me, mat)
     ob.location = P((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2)
+    if r <= 0:                                                 # остри рабови: рамно сенчење, инаку светлината „минува“ низ големи плочи
+        return ob
     return smooth(ob)
 
 

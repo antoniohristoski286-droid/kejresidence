@@ -23,7 +23,7 @@ def oak_fine():
 def linen(name, color, size=0.27, **kw):
     kw.setdefault('sheen', 0.25)
     kw.setdefault('normal', 1.0)
-    return pbr(name, 'rough_linen', size, color=color, contrast=1.6, **kw)
+    return pbr(name, 'rough_linen', size, color=color, contrast=kw.pop('contrast', 1.6), **kw)
 
 
 def black():
@@ -42,7 +42,7 @@ def white_paint():
 
 def sofa(x0, y0, w, d, seed=3):
     """Софа покрај десниот ѕид, гледа налево (кон ТВ). w по x (длабочина), d по y (должина)."""
-    f = linen('sofa_linen', '#c9bdab')
+    f = linen('sofa_linen', '#c9bdab', .42, normal=2.2, contrast=2.6)
     x1, y1 = x0 + w, y0 + d
     wood = oak()
     for lx in (x0 + 0.09, x1 - 0.09):
@@ -465,7 +465,7 @@ def kitchen(x0, y0, x1, y1, xt, ceil):
         tube('oven_hp', [(ox + a, y0 - .048, .69), (ox + a, y0 + .002, .69)], .0055, steel())
     for a in (.13, .47):
         k = lathe('knob', [(0, .024), (.019, .024), (.021, .021), (.0215, .004), (.024, 0)], steel(), 0, 0, 0, 48)
-        k.matrix_world = Matrix.Translation(P(ox + a, y0 - .002, .794)) @ Matrix.Rotation(math.radians(90), 4, 'X')
+        k.matrix_world = Matrix.Translation(P(ox + a, y0 - .002, .794)) @ Matrix.Rotation(math.radians(-90), 4, 'X')
     box('oven_disp', ox + .24, y0 - .0026, .777, ox + .36, y0 - .0015, .811, K.emitter('disp', 6500, .25), r=0)
     # работна плоча со отвор за мијалник
     top = box('worktop', x0 - .02, y0 - .018, .86, xt, y1, .9, stone, r=.0025, seg=3)

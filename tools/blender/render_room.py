@@ -1,7 +1,7 @@
-"""Рендер на соба од build/<тип>-<соба>.blend (Cycles, GPU).
+"""Рендер на соба од build/<тип>.blend (Cycles, GPU).
 
-  Blender -b build/A-living.blend --disable-autoexec -P render_room.py -- flat --yaw 0 --pitch -8 --fov 75 --size 960x600 --spp 64 --out x.png
-  Blender -b build/A-living.blend --disable-autoexec -P render_room.py -- pano --size 8192 --spp 600 --out A-living.png
+  Blender -b build/A.blend --disable-autoexec -P render_room.py -- flat --room bath --yaw 0 --pitch -8 --fov 75 --size 960x600 --spp 64 --out x.png
+  Blender -b build/A.blend --disable-autoexec -P render_room.py -- pano --room bath --size 8192 --spp 600 --out A-living.png
   Повеќе насоки одеднаш:  flat --yaw 0,90,180,-90
 yaw: 0 = кон прозорецот (горниот ѕид на планот), + = десно.
 """
@@ -16,6 +16,7 @@ import bpy
 
 ap = argparse.ArgumentParser()
 ap.add_argument('mode', choices=['flat', 'pano'])
+ap.add_argument('--room', default='living')
 ap.add_argument('--yaw', default='0')
 ap.add_argument('--pitch', type=float, default=-6)
 ap.add_argument('--fov', type=float, default=75)
@@ -33,8 +34,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from camera import CAMERA, EYE                      # noqa: E402
 
 sc = bpy.context.scene
-name = os.path.splitext(os.path.basename(bpy.data.filepath))[0]
+name = os.path.splitext(os.path.basename(bpy.data.filepath))[0] + '-' + A.room
 cx, cy = [float(v) for v in A.cam.split(',')] if A.cam else CAMERA[name]['spot']
+
+# Од собата се гледа само до соседната низ отворена врата; другото не се рендерира (помалку меморија)
+SEES = {'bath': [], 'hall': ['living', 'bedroom', 'bedroom2'], 'bedroom': ['living', 'hall'], 'bedroom2': ['hall'], 'living': ['bedroom', 'hall']}
+for ob in sc.objects:
+    if ob.get('room') and ob['room'] != A.room and ob['room'] not in SEES[A.room]:
+        ob.hide_render = True
 
 prefs = bpy.context.preferences.addons['cycles'].preferences
 prefs.compute_device_type = 'METAL'
@@ -72,6 +79,9 @@ for kv in filter(None, A.light.split(',')):
     k, v = kv.split('=')
     L[k] = float(v)
 nt = sc.world.node_tree.nodes
+for n in nt:                                          # соба со прозорец на друг ѕид: езерото да е и таму
+    if n.type == 'MAPPING':
+        n.inputs['Rotation'].default_value[2] += math.radians(CAMERA[name].get('sky', 0))
 nt['light'].inputs[1].default_value, nt['view'].inputs[1].default_value = L['day'], L['view']
 for li in bpy.data.lights:
     if not (li.type == 'AREA' and li.cycles.is_portal):

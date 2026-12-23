@@ -1,10 +1,8 @@
-"""Ја гради сцената за една соба од планот и ја зачувува како build/<тип>-<соба>.blend.
+"""Ја гради сцената за цел стан од планот и ја зачувува како build/<тип>.blend.
+Сите соби на станот се во иста сцена: она што се гледа низ врата секогаш е вистинската соседна соба.
 
-Пуштање:
-  node tools/blender/export-plan.mjs A > tools/blender/build/plan-A.json
-  /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec \
-      -P tools/blender/build_room.py -- A living
-Потоа: render_room.py (прегледи и конечна панорама).
+Пуштање:  tools/blender/run.sh build A     (планот оди преку export-plan.mjs)
+Потоа: render_room.py --room bath (прегледи и конечна панорама).
 """
 import math
 import os
@@ -17,10 +15,11 @@ import bpy
 from mathutils import Matrix, Vector
 
 import kej as K
+import fixtures as X
 import furniture as F
 from kej import P, asset, box, lathe, pbr, plain, srgb, tube
 
-TYPE, ROOM = (sys.argv[sys.argv.index('--') + 1:] + ['A', 'living'])[:2] if '--' in sys.argv else ('A', 'living')
+TYPE = (sys.argv[sys.argv.index('--') + 1:] + ['A'])[0] if '--' in sys.argv else 'A'
 CEIL, WT, EXT = 2.7, 0.14, 0.32            # висина, дебелина на внатрешен и надворешен ѕид
 DOOR_H, WIN_TOP, SILL = 2.1, 2.4, 0.45
 
@@ -28,7 +27,6 @@ K.reset()
 sc = bpy.context.scene
 plan = K.load_plan(TYPE)
 rooms = {r['id']: r for r in plan['rooms']}
-R = rooms[ROOM]
 item = lambda room, kind: [f for f in plan['furniture'][room] if f['kind'] == kind]
 
 
@@ -134,9 +132,6 @@ def floors():
     bm.to_mesh(me)
     bm.free()
     K.new_object('planks', me, mat)
-    b = rooms.get('bath')
-    if b:
-        box('bath_floor', b['x'], b['y'], -.003, b['x'] + b['w'], b['y'] + b['h'], .004, plain('bath_tile', '#b9b4aa', .4), r=0)
 
 
 def ceiling():
@@ -153,7 +148,8 @@ def skirting():
                                       ('v', r['x'], x0, 1, y0, y1), ('v', r['x'] + r['w'], x1, -1, y0, y1)):
             cuts = sorted((g['mid'] - g['half'] - (.066 if not g.get('window') else 0), g['mid'] + g['half'] + (.066 if not g.get('window') else 0))
                           for g in plan['doors'] + [w for w in plan['windows'] if w.get('balcony')]
-                          if g['o'] == o and abs(g['c'] - c) < 1e-6)
+                          if g['o'] == o and abs(g['c'] - c) < 1e-6 and a < g['mid'] < b)
+            cuts += [(f['x'] - .071, f['x'] + f['w'] + .071) for f in plan['furniture'][r['id']] if f['kind'] == 'entrydoor' and o == 'h' and sgn < 0]
             s = a
             for l, h in cuts + [(b, b)]:
                 if l > s + .01 and l <= b + 1e-6:
@@ -162,7 +158,7 @@ def skirting():
                 s = max(s, h)
 
 
-def door(d, into, hinge, angle):
+def door(d, into, hinge, angle, leaf=True):
     """Врата со рамка, лајсни и дабово крило. into: кон која страна се отвора (+1/-1), hinge: на кој крај е шарката."""
     o, c, m, h = d['o'], d['c'], d['mid'], d['half']
     B = lambda a0, t0, z0, a1, t1, z1, mat, **k: box('door_part', *((a0, t0, z0, a1, t1, z1) if o == 'h' else (t0, a0, z0, t1, a1, z1)), mat, **k)
@@ -175,6 +171,14 @@ def door(d, into, hinge, angle):
         B(m - h - .062, t0, 0, m - h + .006, t1, DOOR_H + .062, TRIM, r=.003)
         B(m + h - .006, t0, 0, m + h + .062, t1, DOOR_H + .062, TRIM, r=.003)
         B(m - h + .006, t0, DOOR_H - .006, m + h - .006, t1, DOOR_H + .062, TRIM, r=.003)
+    if not leaf:
+        return
+    if angle == 0:                                         # затворена врата: летва за допир и праг, без светлина низ процепот
+        q0, q1 = sorted((c - into * (dp - .001), c + into * (WT / 2 - .0425)))
+        B(m - h + j - .001, q0, .0005, m - h + j + .013, q1, DOOR_H - j + .001, TRIM)
+        B(m + h - j - .013, q0, .0005, m + h - j + .001, q1, DOOR_H - j + .001, TRIM)
+        B(m - h + j + .012, q0, DOOR_H - j - .014, m + h - j - .012, q1, DOOR_H - j + .001, TRIM)
+        B(m - h + j - .0004, c - dp - .006, -.003, m + h - j + .0004, c + dp + .006, .0062, plain('alu', '#8d8c89', .35, .9))
     w, H, t = 2 * h - 2 * j - .006, DOOR_H - j - .01, .04
     parts = [box('leaf', 0, -t / 2, .006, w, t / 2, H, F.oak_fine(), r=.002)]
     for s in (-1, 1):
@@ -190,7 +194,8 @@ def door(d, into, hinge, angle):
         q.parent = root
     # основна насока: од шарката кон другиот крај
     hp = m + hinge * (h - j - .003)
-    root.location = P(hp, c + into * (WT / 2 - t / 2)) if o == 'h' else P(c + into * (WT / 2 - t / 2), hp)
+    out = WT / 2 - t / 2 if angle < 120 else WT / 2 + .02 + t / 2      # сосема отворена: крилото лежи покрај ѕидот, надвор од лајсната
+    root.location = P(hp, c + into * out) if o == 'h' else P(c + into * out, hp)
     base = {('h', 1): 180, ('h', -1): 0, ('v', 1): 90, ('v', -1): -90}[(o, hinge)]      # агол во Blender (X = десно, Y = нагоре)
     to = {'h': (0, -into), 'v': (into, 0)}[o]                                          # насока на отворање во Blender
     tgt = math.degrees(math.atan2(to[1], to[0]))
@@ -200,6 +205,10 @@ def door(d, into, hinge, angle):
 
 def window(w):
     """Алуминиумска рамка: лизгачка балконска врата (2 крила) или прозорец."""
+    if w['o'] == 'v':                                      # лев ѕид: истиот прозорец, завртен за 90°
+        with X.at(0, 0, 90):
+            window({**w, 'o': 'h', 'mid': -w['mid']})
+        return
     l, r, z0 = w['mid'] - w['half'], w['mid'] + w['half'], (.0 if w.get('balcony') else SILL)
     y, dp = -.10, .07
     fw = .055
@@ -232,11 +241,10 @@ def window(w):
         box('threshold', l, y + dp, -.004, r, WT / 2 + .002, .006, FRAME, r=.002)
     else:
         box('sill', l - .03, y + dp, SILL - .002, r + .03, WT / 2 + .05, SILL + .022, TRIM, r=.004)
-    ar = K.area('portal', m, y - .16, (z0 + WIN_TOP) / 2, r - l, WIN_TOP - z0, 1, rot=(math.radians(-90), 0, 0), portal=True)
+    K.area('portal', m, y - .16, (z0 + WIN_TOP) / 2, r - l, WIN_TOP - z0, 1, rot=(math.radians(-90), 0, 0), portal=True)
     # мека светлина од небото: надополнување како кај фотографија на ентериер (не се гледа директно)
     fl = K.area('win_fill', m, y + .13, (z0 + WIN_TOP) / 2, r - l - .15, WIN_TOP - z0 - .15, 55 * (r - l) * (WIN_TOP - z0) / 7, 6200, rot=(math.radians(-90), 0, 0))
     fl.visible_glossy = False
-    return ar
 
 
 def balcony():
@@ -310,75 +318,7 @@ def plate(xw, yc, zc, side, axis='v', kind='switch'):
         o.matrix_world = Matrix.Translation(P(xw + side * .0002, yc, zc) if axis == 'v' else P(yc, xw + side * .0002, zc)) @ rot
 
 
-# ------------------------------------------------------------------ соседни соби (се гледаат низ вратите)
-
-def bedroom_shell():
-    r = rooms['bedroom']
-    b = item('bedroom', 'mattress')[0]
-    x0, x1, y0, y1 = b['x'], b['x'] + b['w'], b['y'], b['y'] + b['d']
-    wood, white = F.oak(), F.linen('bed_white', '#ece8e0')
-    hb = item('bedroom', 'headboard')[0]
-    K.soft_box('headboard', hb['x'] - .05, r['y'] + .075, .25, hb['x'] + hb['w'] + .05, r['y'] + .16, 1.08, F.linen('sofa_linen', '#c9bdab'), r=.035)
-    box('bedframe', x0 - .04, y0 - .05, .12, x1 + .04, y1 + .03, .3, wood, r=.008, grain='y')
-    for lx in (x0 + .06, x1 - .06):
-        for ly in (y0 + .1, y1 - .06):
-            box('bedleg', lx - .025, ly - .025, 0, lx + .025, ly + .025, .13, wood)
-    K.soft_box('mattress', x0, y0, .28, x1, y1, .47, white, r=.05)
-    d = K.cushion('duvet', x1 - x0 + .16, 1.42, .11, F.linen('duvet', '#d9d2c4'), pressure=.10, res=.035, r=.05, seed=31, shrink=-.05)
-    d.location = P((x0 + x1) / 2, y1 - .68, .44)
-    th = K.cushion('bed_throw', x1 - x0 + .22, .5, .03, F.linen('sage_linen', '#8b9479'), pressure=.05, res=.03, r=.014, seed=32, shrink=-.06)
-    th.location = P((x0 + x1) / 2, y1 - .32, .555)
-    for i, cx in enumerate((x0 + .45, x1 - .45)):
-        p = K.cushion('bed_pillow', .7, .48, .07, white, pressure=.6, res=.024, r=.03, seed=33 + i, shrink=-.05)
-        p.matrix_world = Matrix.Translation(P(cx, y0 + .22, .50)) @ Matrix.Rotation(math.radians(28), 4, 'X')
-    for f in item('bedroom', 'nightstand'):
-        s = asset('side_table_01', f['x'] + f['w'] / 2, f['y'] + f['d'] / 2, 0, rot=0, scale=.8)
-    f = item('bedroom', 'nightstand')[-1]
-    lathe('nl_base', [(0, 0), (.055, 0), (.06, .01), (.05, .1), (.02, .17), (.012, .2)], plain('ceramic', '#e7e0d4', .35), f['x'] + .2, f['y'] + .2, .441)
-    lathe('nl_shade', [(.12, .2), (.09, .36)], plain('shade2', '#e9dcc4', .9), f['x'] + .2, f['y'] + .2, .441)
-    K.bulb('nl', f['x'] + .2, f['y'] + .2, .73, 5, 2700)
-    w = item('bedroom', 'wardrobe')[0]
-    n = 4
-    fr = plain('kitchen_front', '#b9b2a3', .46, bump=.06, bump_scale=700, smudge=.05)
-    box('wardrobe', w['x'], w['y'] + .02, .001, w['x'] + w['w'], w['y'] + w['d'] - .003, 2.4, plain('kitchen_body', '#d9d5cc', .5))
-    for i in range(n):
-        a = w['x'] + w['w'] * i / n
-        box('wardrobe_f', a + .002, w['y'], .06, a + w['w'] / n - .002, w['y'] + .02, 2.396, fr)
-        hx = a + (w['w'] / n - .05 if i % 2 == 0 else .038)
-        box('wardrobe_h', hx, w['y'] - .025, .95, hx + .012, w['y'] - .012, 1.35, F.black(), r=.003)
-    rg = item('bedroom', 'rug')[0]
-    ob = K.soft_box('bed_rug', rg['x'], rg['y'], 0, rg['x'] + rg['w'], rg['y'] + rg['d'], .014,
-                    pbr('rug_wool', 'curly_teddy_natural', 0.5, color='#e9e0d1', contrast=1.1, normal=1.3, sheen=0.3), r=.006, puff=0)
-    asset('potted_plant_01', r['x'] + .42, r['y'] + .5, 0, rot=40, scale=.95)
-    F.curtain(.62, 1.05, WT / 2 + .07, .02, CEIL - .015, F.sheer(), 5, 41)
-    F.curtain(2.95, 3.4, WT / 2 + .07, .02, CEIL - .015, F.sheer(), 5, 42)
-    K.area('bed_fill', r['x'] + r['w'] / 2, r['y'] + r['h'] / 2, CEIL - .05, 1.2, 1.2, 8, 3200)
-
-
-def hall_shell():
-    r = rooms['hall']
-    s = item('hall', 'shoecabinet')[0]
-    fr, oakm = plain('kitchen_front', '#b9b2a3', .46, bump=.06, bump_scale=700, smudge=.05), F.oak_fine()
-    y1 = r['y'] + r['h'] - WT / 2
-    y0 = y1 - .34
-    box('shoe', s['x'], y0 + .018, .1, s['x'] + s['w'], y1, .86, oakm, grain='x')
-    box('shoe_top', s['x'] - .005, y0 - .004, .86, s['x'] + s['w'] + .005, y1, .884, oakm, r=.003, grain='x')
-    for i in range(2):
-        for k in range(2):
-            a = s['x'] + s['w'] * i / 2
-            box('shoe_f', a + .0025, y0, .1025 + .38 * k, a + s['w'] / 2 - .0025, y0 + .018, .4775 + .38 * k, fr)
-    xc = s['x'] + s['w'] / 2
-    # тркалезно огледало
-    mir = lathe('mirror', [(0, .012), (.34, .012), (.35, .01), (.35, 0)], plain('mirror', '#f2f2f2', .015, 1.0), 0, 0, 0, 96)
-    mir.matrix_world = Matrix.Translation(P(xc, y1 - .001, 1.52)) @ Matrix.Rotation(math.radians(90), 4, 'X')
-    asset('ceramic_vase_04', s['x'] + .3, y1 - .17, .884, rot=30, scale=.8)
-    asset('wicker_basket_01', s['x'] + s['w'] - .34, y1 - .17, .884, rot=4, scale=.75)
-    # закачалка со палто на ѕидот кон бањата
-    K.area('hall_light', r['x'] + r['w'] / 2, r['y'] + r['h'] / 2, CEIL - .04, .22, .22, 34, 3000)
-    lathe('hall_lamp', [(0, 0), (.16, 0), (.165, .01), (.165, .05), (.15, .06)], K.emitter('lamp_glow', 3000, 3.2), r['x'] + r['w'] / 2, r['y'] + r['h'] / 2, CEIL - .06)
-
-
-# ------------------------------------------------------------------ дневна + кујна (тип А)
+# ------------------------------------------------------------------ заедничко
 
 def ceiling_details(spots, detector):
     """Вградени рефлектори и детектор за чад на таванот."""
@@ -390,11 +330,235 @@ def ceiling_details(spots, detector):
     lathe('smoke_detector', [(0, -.034), (.022, -.034), (.026, -.030), (.044, -.027), (.050, -.018), (.052, .001)], white, x, y, CEIL)
 
 
+def faces(r):
+    """Лицата на ѕидовите на соба: лево, десно, горе, долу (план-координати)."""
+    return r['x'] + WT / 2, r['x'] + r['w'] - WT / 2, r['y'] + WT / 2, r['y'] + r['h'] - WT / 2
+
+
+def switches(room):
+    """Прекинувач покрај секоја врата, на страната каде што има слободен ѕид."""
+    r = rooms[room]
+    solid = [f for f in plan['furniture'][room] if f['h'] > 1.0]
+    for d in plan['doors']:
+        if room not in (d['a'], d['b']):
+            continue
+        v = d['o'] == 'v'
+        lo, hi = (r['y'], r['y'] + r['h']) if v else (r['x'], r['x'] + r['w'])
+        side = 1 if (r['x'] if v else r['y']) > d['c'] - .01 else -1
+        for e in (d['mid'] - d['half'] - .17, d['mid'] + d['half'] + .17):
+            px, py = (d['c'] + side * .2, e) if v else (e, d['c'] + side * .2)
+            if lo + .13 < e < hi - .13 and not any(f['x'] - .06 < px < f['x'] + f['w'] + .06 and f['y'] - .06 < py < f['y'] + f['d'] + .06 for f in solid):
+                plate(d['c'] + side * WT / 2, e, 1.1, side, axis=d['o'])
+                break
+
+
+def sheers(room, lmin=-9.0, seed=5):
+    """Проѕирни завеси на шина, од двете страни на прозорецот. lmin = до каде смее левата (покрај ноќно шкафче)."""
+    w = next(w for w in plan['windows'] if w['room'] == room and w['o'] == 'h')
+    l, r = w['mid'] - w['half'], w['mid'] + w['half']
+    L0, _, y0, _ = faces(rooms[room])
+    _, R1, _, _ = faces(rooms[room])
+    cy = y0 + .085
+    a, b = max(l - .34, L0 + .03, lmin), min(r + .34, R1 - .03)
+    box('curtain_rail', a - .02, cy - .012, CEIL - .014, b + .02, cy + .012, CEIL + .001, TRIM, r=.002)
+    big = w['half'] > 1.35
+    F.curtain(a, max(a + .42, l + (.42 if big else .16)), cy, .012, CEIL - .014, F.sheer(), 9 if big else 6, seed)
+    F.curtain(min(b - .42, r - (.50 if big else .16)), b, cy, .012, CEIL - .014, F.sheer(), 10 if big else 6, seed + 1)
+
+
+def art(name):
+    return os.path.join(K.HERE, 'art', name)
+
+
+# ------------------------------------------------------------------ спални
+
+def bedroom():
+    r = rooms['bedroom']
+    L0, R1, T, B = faces(r)
+    one = lambda k: item('bedroom', k)[0]
+    hb, fr = one('headboard'), one('bedframe')
+    w, ln, yc = hb['d'], fr['x'] + fr['w'] - hb['x'], hb['y'] + hb['d'] / 2
+    with X.at(hb['x'] - .01, yc, 90):
+        X.bed(w, ln)
+    for i, n in enumerate(item('bedroom', 'nightstand')):
+        X.nightstand(n, lamp=True, rot=90, book=i == 1)
+    rg = one('rug')
+    F.rug(rg['x'], rg['y'], rg['w'], rg['d'])
+    wd = one('wardrobe')
+    if wd['w'] > wd['d']:                                  # тип А: по долниот ѕид
+        with X.at(*X.against(wd, 'up')):
+            X.wardrobe(wd['w'], wd['d'], 4)
+        K.retone(asset('potted_plant_02', R1 - .30, T + .42, 0, rot=70, scale=.95), .95, (1, 1, 1), .78)
+        sheers('bedroom', lmin=r['x'] + .62, seed=41)
+    else:                                                  # тип Б: по десниот ѕид, со огледало
+        with X.at(*X.against(wd, 'left')):
+            X.wardrobe(wd['d'], wd['w'], 4, mirror=1)
+        sheers('bedroom', seed=43)
+    F.frame(L0, yc, 1.68, .5, .7, art('lines.jpg'), side=1)
+    if wd['w'] < wd['d']:
+        for x, a in ((.95, 'shapes.jpg'), (1.60, 'lake.jpg')):
+            with X.at(L0 + x, B, -90):
+                F.frame(0, 0, 1.55, .5, .7, art(a), side=-1)
+    X.ceiling_lamp(r['x'] + r['w'] / 2, r['y'] + r['h'] / 2, CEIL, 20, 3300)
+    switches('bedroom')
+
+
+def kids():
+    r = rooms['bedroom2']
+    L0, R1, T, B = faces(r)
+    for i, hb in enumerate(item('bedroom2', 'headboard')):
+        fr = item('bedroom2', 'bedframe')[i]
+        with X.at(hb['x'] - .01, hb['y'] + hb['d'] / 2, 90):
+            X.bed(hb['d'], fr['x'] + fr['w'] - hb['x'], duvet=('#c3cdd0', '#e3cdb4')[i], throw=('#5f7a86', '#b9785c')[i], head=.82, seed=131 + 10 * i)
+    n = item('bedroom2', 'nightstand')[0]
+    X.nightstand(n, lamp=True, rot=90, book=False)
+    rg = item('bedroom2', 'rug')[0]
+    F.rug(rg['x'], rg['y'], rg['w'], rg['d'])
+    f = item('bedroom2', 'shelf')[0]
+    with X.at(f['x'] + f['w'] / 2, T, 180):
+        X.kids_shelf(f['w'], f['d'])
+    f = item('bedroom2', 'dresser')[0]
+    with X.at(*X.against(f, 'up')):
+        X.dresser(f['w'], f['d'])
+        X.toy_blocks(.2, -.22, .8, 6)
+    F.book(f['x'] + .25, f['y'] + .24, .8, .22, .28, .02, '#b5654a', 8)
+    F.book(f['x'] + .255, f['y'] + .235, .82, .2, .25, .014, '#d8a657', -6)
+    with X.at(f['x'] + f['w'] / 2, B, -90):
+        F.frame(0, 0, 1.5, .5, .5, art('kids.jpg'), side=-1)
+    # ролетна од лен на прозорецот
+    w = next(w for w in plan['windows'] if w['room'] == 'bedroom2')
+    with X.at(0, 0, 90):
+        m, h = -w['mid'], w['half']
+        lin = F.linen('blind', '#e8e0d0')
+        box('blind', m - h - .04, WT / 2 + .030, 1.98, m + h + .04, WT / 2 + .032, 2.50, lin, r=0)
+        box('blind_c', m - h - .05, WT / 2 + .001, 2.501, m + h + .05, WT / 2 + .06, 2.56, TRIM, r=.004)
+        box('blind_b', m - h - .04, WT / 2 + .026, 1.962, m + h + .04, WT / 2 + .036, 1.9795, F.oak(), r=.002, grain='x')
+    X.ceiling_lamp(r['x'] + r['w'] / 2, r['y'] + r['h'] / 2, CEIL, 20, 3300)
+    switches('bedroom2')
+
+
+# ------------------------------------------------------------------ ходник
+
+def hall():
+    r = rooms['hall']
+    L0, R1, T, B = faces(r)
+    e = item('hall', 'entrydoor')[0]
+    with X.at(e['x'] + e['w'] / 2, B, 0):
+        X.entry_door()
+    s = item('hall', 'shoecabinet')[0]
+    left = s['x'] < r['x'] + r['w'] / 2
+    with X.at(L0 if left else R1, s['y'] + s['d'] / 2, -90 if left else 90):
+        X.shoe_cabinet(s['d'], s['w'], seed='ABC'.index(TYPE))
+    for wd in item('hall', 'wardrobe'):
+        with X.at(*X.against(wd, 'left')):
+            X.wardrobe(wd['d'], wd['w'], 4, mirror=1)
+    if TYPE == 'A':
+        with X.at(L0, r['y'] + 2.0, -90):
+            X.coat_rack(.46)
+    elif TYPE == 'B':
+        with X.at(R1, r['y'] + 3.1, 90):
+            X.coat_rack(.8, 1)
+        F.frame(R1, r['y'] + .72, 1.55, .5, .7, art('shapes.jpg'))
+    # отирач пред влезната врата
+    K.soft_box('mat', e['x'] + .08, B - .56, .0005, e['x'] + e['w'] - .08, B - .10, .013,
+               F.linen('mat_linen', '#6f675b', .5), r=.005, res=.03, puff=0)
+    X.ceiling_lamp(r['x'] + r['w'] / 2, r['y'] + r['h'] / 2, CEIL, 110, 4000)
+    if r['h'] > 3:
+        X.spotlight(r['x'] + r['w'] / 2, r['y'] + .75, CEIL, 22, 4000)
+        X.spotlight(r['x'] + r['w'] / 2, r['y'] + 3.3, CEIL, 22, 4000)
+    switches('hall')
+
+
+# ------------------------------------------------------------------ бања
+
+def bath():
+    r = rooms['bath']
+    L0, R1, T, B = faces(r)
+    w, h = R1 - L0, B - T
+    st = X.stone_tile('wall_stone', '#cdc6b9', '#dbd5c9')
+    fl = X.stone_tile('floor_stone', '#a49c8f', '#b4ac9f', .30)
+    ht = X.hand_tile()
+    tr = item('bath', 'showertray')[0]
+    t = tr['w']
+    d = next(d for d in plan['doors'] if 'bath' in (d['a'], d['b']))
+    jam = d['half'] + .063
+    # под: плочките лежат како ѕид свртен нагоре
+    before = {o.as_pointer() for o in bpy.data.objects}
+    X.tiles(0, w + .06, 0, h + .06, .6, .6, fl, seed=3, thick=.008, proud=.004, grout='#8f877a')
+    m = Matrix.Translation(P(L0 - .03, T - .03, 0)) @ Matrix.Rotation(math.radians(90), 4, 'X')
+    for o in bpy.data.objects:
+        if o.as_pointer() not in before:
+            o.matrix_basis = m @ o.matrix_basis
+    # ѕидови: локално x расте надесно кога гледаш кон ѕидот од собата
+    for deg, ox, oy, ln, sh in ((0, L0, B, w, None), (180, R1, T, w, (w - t, w)), (90, R1, B, h, None), (-90, L0, T, h, (0, t))):
+        holes = []
+        if deg == 0 and d['o'] == 'h':
+            holes = [(d['mid'] - jam - L0, d['mid'] + jam - L0, 0, DOOR_H + .063)]
+        if deg == 90 and d['o'] == 'v':
+            holes = [(B - d['mid'] - jam, B - d['mid'] + jam, 0, DOOR_H + .063)]
+        with X.at(ox, oy, deg):
+            a, b = 0, ln
+            if sh:
+                X.tiles(sh[0], sh[1], .004, CEIL, .065, .2, ht, seed=deg + 7, wobble=.0045, grout='#cfc8bb')
+                a, b = (0, sh[0]) if sh[0] > 0 else (sh[1], ln)
+            X.tiles(a + .0005, b - .0005, .004, CEIL, .6, 1.2, st, holes, seed=deg + 11)
+    o = .0105                                              # лице на плочките
+    X.shower_tray(L0 + o, T + o, L0 + t, T + t)
+    with X.at(L0 + o, T + t / 2, -90):
+        X.shower_set()
+    with X.at(L0 + t / 2 + .05, T + o, 180):
+        X.shower_shelf()
+    g = item('bath', 'showerglass')[0]
+    if g['w'] > g['d']:
+        with X.at(L0 + o, g['y'] + g['d'] / 2, 0):
+            X.glass_screen(t - o)
+    else:
+        with X.at(g['x'] + g['w'] / 2, T + o, -90):
+            X.glass_screen(t - o)
+    c = item('bath', 'toilet')[0]
+    with X.at(c['x'] + c['w'] / 2, T + o, 0):
+        X.toilet()
+    narrow = w < 1.8
+    with X.at(R1 - o, T + .36 if not narrow else T + 1.34, 90):
+        X.paper_roll()
+    v = item('bath', 'vanity')[0]
+    with X.at(*X.against(v, 'left' if narrow else 'right', o)):
+        X.vanity(v['d'], v['w'])
+    if TYPE == 'A':
+        f = item('bath', 'washer')[0]
+        with X.at(f['x'] + f['w'] / 2, B - o, 0):
+            X.washer()
+        asset('wicker_basket_01', f['x'] + f['w'] / 2 + .02, f['y'] + .33, .892, rot=5, scale=.8)
+        with X.at(L0 + .93, B - o, 0):
+            X.towel_rail()
+    elif TYPE == 'C':
+        with X.at(R1 - o, T + 1.45, 90):
+            X.towel_rail(towel='#b9a78c')
+    else:
+        with X.at(L0 + o, T + 1.42, -90):
+            X.towel_rail(.4)
+    xs = (L0 + w * .30, L0 + w * .74)
+    for x in xs:
+        for y in (T + h * .24, T + h * .72):
+            X.spotlight(x, y, CEIL, 30, 4000)
+    # вентилатор
+    vx, vy = L0 + w * .52, T + h * .48
+    box('fan', vx - .08, vy - .08, CEIL - .012, vx + .08, vy + .08, CEIL + .001, plain('ceiling_plastic', '#f1efeb', .45), r=.004)
+    for i in range(6):
+        box('fan_s', vx - .06, vy - .055 + i * .02, CEIL - .0135, vx + .06, vy - .047 + i * .02, CEIL - .0115, plain('gap', '#14100c', .9), r=0)
+
+
+# ------------------------------------------------------------------ дневна + кујна (сите типови)
+
 def living():
-    X, Y = R['x'], R['y']
-    ceiling_details([(X + 1.4, Y + 4.7), (X + 2.9, Y + 4.7), (X + 4.4, Y + 4.7)], (X + 1.0, Y + 3.0))
-    wallL, wallR, wallB = X + WT / 2, X + R['w'] - WT / 2, Y + R['h'] - WT / 2
+    R = rooms['living']
+    X0, Y = R['x'], R['y']
+    wallL, wallR, _, wallB = faces(R)
     one = lambda k: item('living', k)[0]
+    has = lambda k: bool(item('living', k))
+    kx, ky0 = one('kitchen')['x'], one('kitchen')['y']
+    spots = [(kx + v, ky0 - .65) for v in (.27, 1.77, 3.27)]
+    ceiling_details([], (X0 + 1.0, Y + 3.0))
 
     t = one('rug')
     F.rug(t['x'], t['y'], t['w'], t['d'])
@@ -418,7 +582,7 @@ def living():
     sx = u['d'] / 2.44
     K.retone(asset('modern_wooden_cabinet', u['x'] + u['w'] / 2, u['y'] + u['d'] / 2, 0, rot=-90, scale=sx), 2.5, (1, .95, .84), .62)
     uz = .68 * sx
-    F.tv(wallL, u['y'] + u['d'] / 2, 1.18)
+    F.tv(u['x'] - (.01 if not has('slats') else .008), u['y'] + u['d'] / 2, 1.18)
     box('soundbar', u['x'] + .13, u['y'] + u['d'] / 2 - .42, uz, u['x'] + .21, u['y'] + u['d'] / 2 + .42, uz + .058, plain('soundbar', '#1d1d1e', .8, bump=.5, bump_scale=1500), r=.012, seg=4)
     asset('ceramic_vase_02', u['x'] + .2, u['y'] + .19, uz, rot=10, scale=.62)
     F.branches(u['x'] + .2, u['y'] + .19, uz + .17, n=7, seed=9, height=.42)
@@ -426,16 +590,15 @@ def living():
     for i, (w, d, hh, col, rr) in enumerate(((.23, .29, .031, '#5b6470', 3), (.21, .27, .024, '#c8b79c', -4), (.18, .25, .02, '#ece7dd', 2))):
         bz += F.book(u['x'] + .19, u['y'] + u['d'] - .2, bz, w, d, hh, col, rr)
 
-    a = one('armchair')
-    asset('modern_arm_chair_01', a['x'] + a['w'] / 2, a['y'] + a['d'] / 2, 0, rot=ARM_ROT, scale=.86)
+    for a in item('living', 'armchair'):
+        asset('modern_arm_chair_01', a['x'] + a['w'] / 2, a['y'] + a['d'] / 2, 0, rot=ARM_ROT, scale=.86)
 
     tb = one('table')
     F.dining_table(tb['x'], tb['y'], tb['w'], tb['d'])
     fab = F.linen('chair_linen', '#d3c8b6')
     turns = iter((4, -7, -3, 9))
-    for i, f in enumerate(item('living', 'chair') + item('living', 'chair2')):
-        up = f['kind'] == 'chair'
-        F.chair(f['x'] + f['w'] / 2, f['y'] + f['d'] / 2, (180 if up else 0) + next(turns), fab, seed=50 + i)
+    for i, f in enumerate(item('living', 'chair') + item('living', 'chair2') + item('living', 'chair3')):
+        F.chair(f['x'] + f['w'] / 2, f['y'] + f['d'] / 2, {'chair': 180, 'chair2': 0, 'chair3': -90}[f['kind']] + next(turns), fab, seed=50 + i)
     tx, ty, tz = tb['x'] + tb['w'] / 2, tb['y'] + tb['d'] / 2, .74
     asset('ceramic_vase_01', tx + .08, ty - .03, tz, rot=50, scale=.62)
     F.branches(tx + .08, ty - .03, tz + .2, n=8, seed=5, height=.42)
@@ -473,40 +636,41 @@ def living():
     towel = F.curtain(info['ox'] + .33, info['ox'] + .5, ky - .062, .36, .70, F.linen('towel', '#ddd6c8'), 2, 77, depth=.007)
     towel.modifiers.new('t', 'SOLIDIFY').thickness = .003
 
-    fl = one('floorlamp')
-    F.floor_lamp(fl['x'] + fl['w'] / 2, fl['y'] + fl['d'] / 2)
-    p = one('plant')
-    K.retone(asset('potted_plant_02', p['x'] + p['w'] / 2 + .05, p['y'] + p['d'] / 2 + .05, 0, rot=200, scale=1.12), .95, (1, 1, 1), .78)
+    for fl in item('living', 'floorlamp'):
+        F.floor_lamp(fl['x'] + fl['w'] / 2, fl['y'] + fl['d'] / 2)
+    for p in item('living', 'plant'):
+        K.retone(asset('potted_plant_02', p['x'] + p['w'] / 2 + .05, p['y'] + p['d'] / 2 + .05, 0, rot=200, scale=1.12), .95, (1, 1, 1), .78)
+    sheers('living')
 
-    # завеси на шина од плафон
-    w = next(w for w in plan['windows'] if w['room'] == ROOM)
-    l, r = w['mid'] - w['half'], w['mid'] + w['half']
-    cy = Y + WT / 2 + .085
-    box('curtain_rail', l - .38, cy - .012, CEIL - .014, r + .38, cy + .012, CEIL + .001, TRIM, r=.002)
-    F.curtain(l - .34, l + .42, cy, .012, CEIL - .014, F.sheer(), 9, 5)
-    F.curtain(r - .50, r + .34, cy, .012, CEIL - .014, F.sheer(), 10, 6)
+    if has('slats'):                                       # студио: дабови летви од под до таван, ТВ на нив, кревет зад нив
+        f = one('slats')
+        n = 15
+        for i in range(n):
+            y = f['y'] + (f['d'] - .032) * i / (n - 1)
+            box('slat', f['x'], y, .02, f['x'] + f['w'], y + .032, CEIL - .02, F.oak_fine(), r=.003)
+        for z0, z1 in ((.0005, .0198), (CEIL - .0198, CEIL - .0005)):
+            box('slat_rail', f['x'] - .004, f['y'] - .01, z0, f['x'] + f['w'] + .004, f['y'] + f['d'] + .01, z1, F.oak(), r=.002, grain='y')
+        hb, fr = one('headboard'), one('bedframe')
+        with X.at(hb['x'] - .01, hb['y'] + hb['d'] / 2, 90):
+            X.bed(hb['d'], fr['x'] + fr['w'] - hb['x'])
+        X.nightstand(one('nightstand'), rot=90)
+        F.frame(wallL, hb['y'] + hb['d'] / 2, 1.68, .5, .7, art('lines.jpg'), side=1)
 
-    # слики над софата, прекинувачи, приклучоци
-    art = os.path.join(K.HERE, 'art')
-    ym = s['y'] + s['d'] / 2
-    F.frame(wallR, ym - .33, 1.52, .5, .7, os.path.join(art, 'shapes.jpg'))
-    F.frame(wallR, ym + .27, 1.52, .5, .7, os.path.join(art, 'lake.jpg'))
-    for d in plan['doors']:
-        if ROOM in (d['a'], d['b']) and d['o'] == 'v':
-            e = d['mid'] - d['half'] - .17 if d['mid'] > 3 else d['mid'] - d['half'] - .17
-            plate(wallL, e, 1.1, 1)
-    plate(wallL, u['y'] + u['d'] + .02 - .1, .62, 1, kind='socket')
+    # слики над софата (или над масата, кога софата е среде соба), прекинувачи, приклучоци
+    ym = s['y'] + s['d'] / 2 if s['x'] + s['w'] > wallR - .2 else tb['y'] + tb['d'] / 2
+    F.frame(wallR, ym - .33, 1.52, .5, .7, art('shapes.jpg'))
+    F.frame(wallR, ym + .27, 1.52, .5, .7, art('lake.jpg'))
+    switches('living')
+    if not has('slats'):
+        plate(wallL, u['y'] + u['d'] - .08, .62, 1, kind='socket')
     plate(wallR, s['y'] + s['d'] + .22, .3, -1, kind='socket')
     plate(wallR, s['y'] - .3, .3, -1, kind='socket')
     for xx in (k['x'] + .75, k['x'] + .832):
         plate(wallB - .011, xx, 1.13, -1, axis='h', kind='socket')
 
-    # вградени LED светилки во плафонот над кујната и ходникот на собата
-    em = K.emitter('spot', 3000, 14)
-    for px, py in ((X + 1.4, ky - .65), (X + 2.9, ky - .65), (X + 4.4, ky - .65)):
-        lathe('spot_trim', [(.032, .004), (.036, 0), (.044, 0), (.046, .0035)], TRIM, px, py, CEIL - .0035, 48)
-        lathe('spot_led', [(0, 0), (.032, 0)], em, px, py, CEIL - .0012, 48)
-        K.area('spot_l', px, py, CEIL - .008, .06, .06, 6, 3000, spread=110)
+    # вградени LED светилки во плафонот над кујната
+    for px, py in spots:
+        X.spotlight(px, py, CEIL, 6, 3000)
 
 
 ARM_ROT = -5
@@ -517,23 +681,25 @@ ceiling()
 skirting()
 for d in plan['doors']:
     ids = {d['a'], d['b']}
-    if ids == {'living', 'bedroom'}:
-        door(d, -1, 1, 92)
-    elif ids == {'living', 'hall'}:
-        door(d, -1, -1, 88)
-    elif 'bath' in ids:
-        door(d, -1, 1, 0)
+    kid = ids & {'bedroom', 'bedroom2'}
+    if 'bath' in ids:
+        door(d, -1, 1, 0)                                  # бањата е затворена
+    elif not kid:
+        door(d, -1, 1, 0, leaf=False)                      # дневна–ходник: отворен премин со рамка
+    elif 'living' in ids:
+        door(d, -1, 1, 176)                                # соба до дневна: крилото е покрај ѕидот
     else:
-        door(d, -1, 1, 30)
+        door(d, -1, 1, 88)                                 # спалните се отворени навнатре, крилото е покрај ѕидот
 for w in plan['windows']:
     window(w)
 if plan['balcony']:
     balcony()
 world()
-bedroom_shell()
-hall_shell()
-living()
+MAKE = {'living': living, 'bedroom': bedroom, 'bedroom2': kids, 'bath': bath, 'hall': hall}
+for r in plan['rooms']:
+    with X.tagged(r['id']):
+        MAKE[r['id']]()
 
-out = os.path.join(K.BUILD, f'{TYPE}-{ROOM}.blend')
+out = os.path.join(K.BUILD, f'{TYPE}.blend')
 bpy.ops.wm.save_as_mainfile(filepath=out, compress=False)
 print('SAVED', out, len(bpy.data.objects), 'objects', sum(len(m.polygons) for m in bpy.data.meshes), 'polys')
