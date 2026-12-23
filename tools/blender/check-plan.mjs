@@ -8,7 +8,7 @@ const { LAYOUTS, furnishPlan } = vm.runInNewContext(code);
 const WALL = 0.07, CASING = 0.06, CLEAR = 0.6;          // половина ѕид, лајсна, слободен простор пред врата
 // овие намерно се едно врз друго или едно под друго
 const FLAT = new Set(['rug']);
-const GROUP = [['headboard', 'bedframe', 'mattress', 'throw', 'pillow'], ['sofa', 'sofaback'], ['vanity', 'basin'],
+const GROUP = [['headboard', 'bedframe', 'mattress', 'throw', 'pillow'], ['sofa', 'sofaback'], ['armseat', 'armback', 'armside'], ['vanity', 'basin'],
   ['table', 'chair', 'chair2', 'chair3'], ['slats', 'tvunit'], ['showertray', 'showerglass'], ['kitchen', 'tallunits']];
 const together = (a, b) => GROUP.some(g => g.includes(a) && g.includes(b));
 const hit = (a, b, e = 0.004) => a.x + a.w > b.x + e && b.x + b.w > a.x + e && a.y + a.d > b.y + e && b.y + b.d > a.y + e;

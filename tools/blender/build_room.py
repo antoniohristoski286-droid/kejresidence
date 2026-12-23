@@ -590,8 +590,8 @@ def living():
     for i, (w, d, hh, col, rr) in enumerate(((.23, .29, .031, '#5b6470', 3), (.21, .27, .024, '#c8b79c', -4), (.18, .25, .02, '#ece7dd', 2))):
         bz += F.book(u['x'] + .19, u['y'] + u['d'] - .2, bz, w, d, hh, col, rr)
 
-    for a in item('living', 'armchair'):
-        asset('modern_arm_chair_01', a['x'] + a['w'] / 2, a['y'] + a['d'] / 2, 0, rot=ARM_ROT, scale=.86)
+    for a in item('living', 'armback'):                    # грбот е горниот раб на фотелјата (0.75 × 0.8)
+        asset('modern_arm_chair_01', a['x'] + a['w'] / 2, a['y'] + .4, 0, rot=ARM_ROT, scale=.86)
 
     tb = one('table')
     F.dining_table(tb['x'], tb['y'], tb['w'], tb['d'])

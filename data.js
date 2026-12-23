@@ -164,7 +164,10 @@ function furnishPlan(r) {
     add(4.98 + dx, 2.3 + dy, 0.95, 2.3, 0.42, COL.sofa, 0, '', 'sofa');
     add(5.71 + dx, 2.3 + dy, 0.22, 2.3, 0.8, COL.sofa, 0, '', 'sofaback');
     add(3.8 + dx, 2.85 + dy, 0.6, 1.2, 0.39, COL.woodL, 0, '', 'coffee');
-    add(2.55 + dx, 1.5 + dy, 0.75, 0.8, 0.45, COL.dark, 0, '', 'armchair');
+    const ax = 2.55 + dx, ay = 1.5 + dy;               // фотелја: темно седиште и потпирач, дрвени страни
+    add(ax + 0.06, ay + 0.12, 0.63, 0.66, 0.2, COL.dark, 0.2, '', 'armseat');
+    add(ax + 0.06, ay, 0.63, 0.12, 0.8, COL.dark, 0, '', 'armback');
+    for (const sx of [ax, ax + 0.69]) add(sx, ay + 0.04, 0.06, 0.74, 0.55, COL.wood, 0, '', 'armside');
   };
   const dining = (x, y) => {                         // маса со четири столчиња
     add(x, y, 1.5, 0.8, 0.74, COL.woodL, 0, '', 'table');

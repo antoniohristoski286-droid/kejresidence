@@ -2,7 +2,7 @@
 
   python3 tools/blender/publish.py A-living --pano build/A-living.png --photo build/A-living-photo.png
   python3 tools/blender/publish.py A-bath --pano build/A-bath.png          (фотографијата се вади од панорамата: 'photo' во camera.py)
-Прави img/pano/<соба>.webp (+ -4k, -preview), img/rooms/<соба>.webp (+ -1280) и го дополнува img/pano/pano-data.js.
+Прави img/pano/<соба>.webp (+ -4k, -preview), img/rooms/<соба>.webp (+ -1280, -480) и го дополнува img/pano/pano-data.js.
 Насоките се сметаат од планот (build/plan-<тип>.json) и од местото на камерата: ништо не се внесува рачно.
 """
 import argparse
@@ -78,6 +78,7 @@ save(im.resize((4096, 2048), Image.LANCZOS), f'img/pano/{A.key}-4k.webp', 86)   
 save(im.resize((1024, 512), Image.LANCZOS), f'img/pano/{A.key}-preview.webp', 70)
 save(ph, f'img/rooms/{A.key}.webp', 86)
 save(ph.resize((1280, round(1280 * ph.height / ph.width)), Image.LANCZOS), f'img/rooms/{A.key}-1280.webp', 80)
+save(ph.resize((480, round(480 * ph.height / ph.width)), Image.LANCZOS), f'img/rooms/{A.key}-480.webp', 78)           # картичка
 
 typ, room = A.key.split('-')
 plan = json.load(open(os.path.join(HERE, 'build', f'plan-{typ}.json')))
