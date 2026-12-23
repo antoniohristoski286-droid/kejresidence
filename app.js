@@ -91,6 +91,11 @@ const seen = {
 const isPhone = () => matchMedia('(max-width: 860px) and (orientation: portrait)').matches;
 const aptsOnFloor = f => APTS.filter(a => a.floor === f);
 const roomArea = r => +(r.w * r.h).toFixed(1);
+// Број + придавка/именка: 1, 21, 31… се еднина (но не 11)
+const one = n => n % 10 === 1 && n % 100 !== 11;
+const nFree = n => `${n} ${one(n) ? 'слободен' : 'слободни'}`;
+const nReserved = n => `${n} ${one(n) ? 'резервиран' : 'резервирани'}`;
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function toast(msg) {
   const t = $('#toast');
   t.textContent = msg; t.classList.add('show');
@@ -110,7 +115,7 @@ function s(tag, attrs, parent) {
 // Фотографијата на зградата и каде се катовите на неа (во пиксели од сликата).
 // Ако ја смениш сликата, измери ги овие вредности одново (на пр. во Photoshop или Figma).
 const HERO = {
-  src: 'img/building.webp', srcSmall: 'img/building-1280.webp', w: 2048, h: 1152,
+  src: 'img/building.webp', w: 2048, h: 1152,
   focusX: 612,                                   // центар на зградата (за тесни екрани)
   // Регион што мора да остане видлив на телефон (цела зграда, од покрив до приземје)
   frame: { x0: 300, y0: 120, x1: 925, y1: 1135 },
@@ -140,6 +145,16 @@ function floorOutline(f) {
   const b = floorLine(f), t = floorLine(f + 1);
   return [[edgeX(0, t[0]), t[0]], [edgeX(1, t[1]), t[1]], [edgeX(2, t[2]), t[2]],
           [edgeX(2, b[2]), b[2]], [edgeX(1, b[1]), b[1]], [edgeX(0, b[0]), b[0]]];
+}
+// Кој дел од катот е кој стан. Десната фасада е кон реката: B е на аголот (и цела лева фасада),
+// A е во средина (два реда прозорци), C е на крајот. Вредности: дел од десната фасада, меѓу редовите прозорци.
+const UNIT_SPLIT = { B: [0, .29], A: [.29, .77], C: [.77, 1] };
+function unitOutline(f, type) {
+  const [tl, tc, tr, br, bc, bl] = floorOutline(f), [a, b] = UNIT_SPLIT[type];
+  const mix = (p, q, t) => [lerp(p[0], q[0], t), lerp(p[1], q[1], t)];
+  return type === 'B'
+    ? [tl, tc, mix(tc, tr, b), mix(bc, br, b), bc, bl]
+    : [mix(tc, tr, a), mix(tc, tr, b), mix(bc, br, b), mix(bc, br, a)];
 }
 const pts = arr => arr.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
 
@@ -175,8 +190,7 @@ function buildHero() {
   </defs>`;
 
   const kb = s('g', { class: 'kenburns' }, svg);
-  const small = Math.max(innerWidth, innerHeight) * Math.min(devicePixelRatio || 1, 2) < 1700;
-  s('image', { href: small ? HERO.srcSmall : HERO.src, width: HERO.w, height: HERO.h, preserveAspectRatio: 'xMidYMid slice' }, kb);
+  s('image', { href: HERO.src, width: HERO.w, height: HERO.h, preserveAspectRatio: 'xMidYMid slice' }, kb);
   s('rect', { class: 'fx-dim', width: HERO.w, height: HERO.h, mask: 'url(#fx-mask)' }, kb);
 
   const fx = s('g', { id: 'fx', class: 'fx' }, kb);
@@ -203,12 +217,21 @@ function buildHero() {
     poly.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFloor(f); } });
   }
 
+  // Секој стан како дел од катот: се гледа кога е избран катот или кога е вклучено „Само слободни“
+  const units = s('g', { class: 'units-g', 'aria-hidden': 'true' }, kb);
+  for (const a of APTS) {
+    const u = s('polygon', { points: pts(unitOutline(a.floor, a.type)), class: `unit-fill ${a.status}`, 'data-unit': a.id }, units);
+    u.addEventListener('pointerenter', mouseOnly(() => { stopAttract(); hoverFloor(a.floor); }));
+    u.addEventListener('pointerleave', mouseOnly(() => hoverFloor(0)));
+    u.addEventListener('click', () => pickUnit(a));
+  }
+
   // Листа со катови покрај зградата
   const rail = $('#floor-rail');
   rail.innerHTML = '<div class="rail-title">Кат</div>' + Array.from({ length: PROJECT.floors }, (_, i) => PROJECT.floors - i).map(f => {
     const apts = aptsOnFloor(f);
     const free = apts.filter(a => a.status === 'available').length;
-    return `<button data-floor="${f}" style="--o:${f}" class="${free ? '' : 'full'}" aria-label="${f}. кат, ${free} слободни">
+    return `<button data-floor="${f}" style="--o:${f}" class="${free ? '' : 'full'}" aria-label="${f}. кат, ${nFree(free)}">
       <span class="n">${f}</span><span class="d">${apts.map(a => `<i class="dot ${a.status}"></i>`).join('')}</span></button>`;
   }).join('');
   $$('button', rail).forEach(b => {
@@ -224,7 +247,7 @@ function buildHero() {
   const avail = APTS.filter(a => a.status === 'available');
   $('#stats').innerHTML = `
     <div><b>${PROJECT.floors}</b><span>ката</span></div>
-    <div><b>${avail.length}</b><span>слободни станови</span></div>
+    <div><b>${avail.length}</b><span>${one(avail.length) ? 'слободен стан' : 'слободни станови'}</span></div>
     <div><b>${euro(Math.min(...avail.map(a => a.price)))}</b><span>почетна цена</span></div>`;
 }
 
@@ -288,7 +311,7 @@ function setActiveFloor(f) {
   } else {
     const from = fxState.cur.map(p => [...p]), t0 = performance.now();
     const step = now => {
-      const k = Math.min(1, (now - t0) / 240), e = 1 - Math.pow(1 - k, 3);
+      const k = Math.min(1, (now - t0) / 170), e = 1 - Math.pow(1 - k, 3);
       fxState.cur = from.map((p, i) => [lerp(p[0], target[i][0], e), lerp(p[1], target[i][1], e)]);
       applyOutline(fxState.cur);
       positionTip();
@@ -296,8 +319,10 @@ function setActiveFloor(f) {
     };
     fxState.raf = requestAnimationFrame(step);
   }
-  const sheen = $('#fx-sheen');
-  sheen.classList.remove('run'); void sheen.getBBox(); sheen.classList.add('run');
+  if (wasOff) {
+    const sheen = $('#fx-sheen');
+    sheen.classList.remove('run'); void sheen.getBBox(); sheen.classList.add('run');
+  }
   fx.classList.add('on'); svg.classList.add('spot');
 }
 // Линијата околу катот се „црта“ кога ефектот се појавува
@@ -320,7 +345,19 @@ function hoverFloor(f) {
 function selectFloor(f) {
   fxState.sel = f;
   setActiveFloor(f);
+  $$('.unit-fill').forEach(u => u.classList.toggle('sel', !!f && parseInt(u.dataset.unit) === f));
   hideTip();
+}
+function pickUnit(a) {
+  if (a.status === 'sold') return toast(`Станот ${a.id} е продаден.`);
+  openApartment(a.id);
+}
+// „Само слободни“: слободните станови светнуваат на зградата и се отвораат со еден клик
+function toggleFree(btn) {
+  const on = $('#view-building').classList.toggle('free-only');
+  btn.setAttribute('aria-pressed', on);
+  stopAttract();
+  if (on) toast(isTouch() ? 'Зелено означува слободен стан. Допрете го.' : 'Зелено означува слободен стан. Кликнете на него.');
 }
 
 function showTip(f) {
@@ -330,12 +367,12 @@ function showTip(f) {
   tip.innerHTML = `
     <div class="t-head">
       <div class="t-num">${f}</div>
-      <div><div class="t-lbl">кат</div><div class="t-sub">${apts.length} стана · ${free.length} ${free.length === 1 ? 'слободен' : 'слободни'}</div></div>
+      <div><div class="t-lbl">кат</div><div class="t-sub">${apts.length} стана · ${nFree(free.length)}</div></div>
     </div>
     <div class="t-units">${apts.map(a => `
       <div class="u ${a.status}"><b>${a.id}</b><span>${a.area} m²</span><em>${STATUS[a.status].label}</em></div>`).join('')}
     </div>
-    <div class="t-foot">${free.length ? `<span>од <b>${euro(Math.min(...free.map(a => a.price)))}</b></span>` : '<span>Распродаден</span>'}<span class="go">Видете план ${ICON.arrowR}</span></div>`;
+    <div class="t-foot">${free.length ? `<span>од <b>${euro(Math.min(...free.map(a => a.price)))}</b></span>` : '<span>Распродаден</span>'}<span class="go">Кликнете за становите ${ICON.arrowR}</span></div>`;
   tip.classList.add('show');
   positionTip();
 }
@@ -390,29 +427,63 @@ function wireUnits(root) {
     const id = n.dataset.apt;
     const a = APTS.find(x => x.id === id);
     n.addEventListener('click', () => {
-      if (a.status === 'sold') return toast(`Станот ${id} е продаден.`);
-      openApartment(id);
+      pickUnit(a);
     });
-    n.addEventListener('pointerenter', mouseOnly(() => $$(`[data-apt="${id}"]`, root).forEach(m => m.classList.add('hl'))));
-    n.addEventListener('pointerleave', mouseOnly(() => $$(`[data-apt="${id}"]`, root).forEach(m => m.classList.remove('hl'))));
+    const hl = on => $$(`[data-apt="${id}"], .unit-fill[data-unit="${id}"]`, $('#view-building')).forEach(m => m.classList.toggle('hl', on));
+    n.addEventListener('pointerenter', mouseOnly(() => hl(true)));
+    n.addEventListener('pointerleave', mouseOnly(() => hl(false)));
   });
 }
+let drawerFrom = null;                          // каде беше фокусот пред да се отвори панелот
 function openDrawer(html) {
-  const d = $('#drawer');
+  const d = $('#drawer'), wasOpen = d.classList.contains('open');
+  if (!wasOpen) drawerFrom = document.activeElement && document.activeElement.matches(':focus-visible') ? document.activeElement : null;
   d.innerHTML = `<button class="x" aria-label="Затвори">${ICON.close}</button>` + html;
   $('.x', d).onclick = closeDrawer;
+  d.inert = false;
+  d.scrollTop = 0;
   d.classList.add('open');
   $('#view-building').classList.add('drawer-open');
   wireUnits(d);
+  $('.x', d).focus({ preventScroll: true });
   return d;
 }
-function closeDrawer() {
-  $('#drawer').classList.remove('open');
+function hideDrawer() {
+  const d = $('#drawer');
+  if (!d.classList.contains('open')) return;
+  d.classList.remove('open');
+  d.inert = true;
   $('#view-building').classList.remove('drawer-open');
+  $$('.unit-fill.hl').forEach(u => u.classList.remove('hl'));
   selectFloor(0);
   frameSelectedFloor();
-  scheduleAttract();
+  if (drawerFrom && state.view === 'building') drawerFrom.focus({ preventScroll: true });
+  drawerFrom = null;
 }
+const closeDrawer = () => backTo(e => e.k === 'building');
+// Телефон: листот се затвора и со влечење надолу
+(function setupSheetSwipe() {
+  const d = $('#drawer');
+  let y0 = null, dy = 0;
+  d.addEventListener('touchstart', e => {
+    y0 = isPhone() && d.scrollTop <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null; dy = 0;
+  }, { passive: true });
+  d.addEventListener('touchmove', e => {
+    if (y0 === null) return;
+    dy = e.touches[0].clientY - y0;
+    if (dy < 8) { if (dy < 0) y0 = null; d.style.transform = d.style.transition = ''; return; }
+    if (e.cancelable) e.preventDefault();
+    d.style.transition = 'none';
+    d.style.transform = `translateY(${dy - 8}px)`;
+  }, { passive: false });
+  const end = () => {
+    d.style.transition = d.style.transform = '';
+    if (y0 !== null && dy > 90) closeDrawer();
+    y0 = null;
+  };
+  d.addEventListener('touchend', end);
+  d.addEventListener('touchcancel', end);
+})();
 // На телефон листот од дното го покрива долниот дел од зградата:
 // ја поместуваме фотографијата нагоре за избраниот кат да остане видлив над листот.
 function frameSelectedFloor() {
@@ -428,32 +499,33 @@ function frameSelectedFloor() {
   svg.dataset.shift = shift;
   svg.style.transform = `translateY(${-shift.toFixed(0)}px)`;
 }
-function openFloor(f) {
+function showFloor(f) {
   stopAttract();
+  seen.set('floor');
   selectFloor(f);
   const apts = aptsOnFloor(f);
   const free = apts.filter(a => a.status === 'available').length;
   openDrawer(`
     <h2>${f}. кат</h2>
-    <div class="muted">${apts.length} стана · ${free} слободни · поглед кон реката</div>
+    <div class="muted">${apts.length} стана · ${nFree(free)} · поглед кон реката</div>
     <p class="guide">${ICON.hand}<span>Изберете стан за да го видите планот во 3D и да прошетате во 360°.</span></p>
     ${floorPlanSVG(f)}
     <div class="units">${apts.map(a => unitCard(a, false)).join('')}</div>`);
   requestAnimationFrame(frameSelectedFloor);
 }
-function openList(filter = 'all') {
+function showList(filter = 'all') {
   stopAttract();
   selectFloor(0);
   const list = APTS.filter(a => a.status !== 'sold' && (filter === 'all' || a.type === filter)).sort((a, b) => a.price - b.price);
-  const chip = (v, t) => `<button data-filter="${v}" class="${filter === v ? 'on' : ''}">${t}</button>`;
+  const chip = (v, t) => `<button data-filter="${v}" aria-pressed="${filter === v}" class="${filter === v ? 'on' : ''}">${t}</button>`;
   const d = openDrawer(`
-    <h2>Достапни станови</h2>
-    <div class="muted">${list.length} ${list.length === 1 ? 'стан' : 'станови'} · подредени по цена</div>
-    <div class="chips">${chip('all', 'Сите')}${chip('C', 'Студио')}${chip('A', 'Едносoбен')}${chip('B', 'Двособен')}</div>
+    <h2>Станови</h2>
+    <div class="muted">${nFree(list.filter(a => a.status === 'available').length)} · ${nReserved(list.filter(a => a.status === 'reserved').length)} · подредени по цена</div>
+    <div class="chips">${chip('all', 'Сите')}${chip('C', 'Студио')}${chip('A', 'Еднособен')}${chip('B', 'Двособен')}</div>
     <div class="units">${list.map(a => unitCard(a, true)).join('')}</div>`);
   $$('[data-filter]', d).forEach(b => b.onclick = () => openList(b.dataset.filter));
 }
-function openAbout() {
+function showAbout() {
   stopAttract();
   selectFloor(0);
   openDrawer(`
@@ -461,9 +533,9 @@ function openAbout() {
     <div class="muted">Станбена зграда покрај реката</div>
     <p class="body">Станбена зграда со ${PROJECT.floors} ката на самиот кеј, со поглед кон реката и планините.
       Секој стан има балкон, подно греење и паркинг место во подземната гаража.</p>
-    <p class="body">Ова е <b>демо</b> проект: фотографијата на зградата е генерирана со AI,
-      а плановите и 360° погледите се изработени од 3D моделот на секој стан, со истите мерки и мебел
-      (модели и текстури: Poly Haven, CC0). За готов објект тука може да одат и 360° снимки од самите станови.</p>
+    <p class="body">Ова е <b>демо</b> проект. Фотографијата на зградата е генерирана со AI, а плановите и 360° погледите
+      се направени според 3D модел на секој стан, со истите мерки и мебел (модели и текстури: Poly Haven, CC0).
+      Кај вистински проект овде може да се постават и 360° фотографии од самите станови.</p>
     <div class="kpis">
       <div><b>${PROJECT.floors}</b><span>ката</span></div>
       <div><b>${APTS.length}</b><span>станови</span></div>
@@ -505,7 +577,7 @@ function planBoxes(L) {
 }
 
 const VIEW = { '2d': [0, 0], '3d': [56, -36] };
-const TURN_MS = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100;
+const TURN_MS = reducedMotion() ? 0 : 750;
 const plan3 = { api: null, pins: [], rooms: [], timer: 0 };
 
 function renderPlan(apt, animateTo3D) {
@@ -548,7 +620,7 @@ function renderPlan(apt, animateTo3D) {
   plan3.pins = L.rooms.map(r => {                             // ознаки над собите, секогаш свртени кон Вас
     const node = el('div', 'pin');
     node.dataset.room = r.id;
-    node.innerHTML = `<button><span class="ring"></span>${r.name}</button>`;
+    node.innerHTML = `<button aria-label="${r.name}, 360° поглед"><span class="ring"></span>${r.name}${ICON.chevron}</button>`;
     const b = $('button', node);
     b.addEventListener('click', () => enterTour(r.id));
     b.addEventListener('pointerenter', mouseOnly(() => hlRoom(r.id, true)));
@@ -563,7 +635,7 @@ function renderPlan(apt, animateTo3D) {
 
   if (animateTo3D) {
     setDim('2d', true, 0);
-    plan3.timer = setTimeout(() => setDim('3d'), 450);
+    plan3.timer = setTimeout(() => setDim('3d'), 250);
   } else {
     setDim(state.dim, true, 0);
   }
@@ -575,11 +647,12 @@ function placePins(p) {
     node.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
   }
 }
+const press = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
 function setDim(dim, silent, ms = TURN_MS) {
   if (!silent) state.dim = dim;
   clearTimeout(plan3.timer);
   if (plan3.api) plan3.api.turn(...VIEW[dim], ms);
-  $$('#dim-toggle button').forEach(b => b.classList.toggle('on', b.dataset.dim === dim));
+  $$('#dim-toggle button').forEach(b => press(b, b.dataset.dim === dim));
 }
 function hlRoom(id, on) {
   $$(`#view-apartment [data-room="${id}"]`).forEach(n => n.classList.toggle('hl', on));
@@ -592,6 +665,7 @@ function renderAptCard(apt) {
     <h2>${L.label}</h2>
     <div class="muted">Стан ${apt.id} · ${apt.floor}. кат</div>
     <div class="price-row"><span class="price">${euro(apt.price)}</span><span class="st ${apt.status}">${STATUS[apt.status].label}</span></div>
+    <div class="muted per-m2">${euro(Math.round(apt.price / apt.area))}/m² · балкон, подно греење и паркинг</div>
     <div class="specs">
       <div><b>${apt.area}</b><span>m²</span></div>
       <div><b>${L.bedrooms || '—'}</b><span>${L.bedrooms === 1 ? 'спална' : 'спални'}</span></div>
@@ -625,6 +699,10 @@ function getViewer() {
     onHotspot: s => enterTour(s.id),
     onFirstMove: () => { $('#hint').classList.add('hide'); seen.set('tour'); },
     onLoading: on => $('#pano-loading').classList.toggle('show', on),
+    onTurn: yaw => { const c = $('#minimap .cone'); if (c) c.style.transform = `rotate(${yaw.toFixed(1)}deg)`; },
+    onError: () => { setTourMode('photo'); toast('360° погледот не се вчита. Прикажана е фотографија.'); },
+    // телефонот ја ослободил графичката меморија: направи нов приказ и врати се во истата соба
+    onLost: () => { tour.viewer = null; if (state.view === 'tour') enterTour(state.room); },
   });
   if (!tour.viewer) tour.failed = true;      // нема WebGL: остануваме на фотографии
   return tour.viewer;
@@ -646,7 +724,7 @@ function build360(apt, room) {
 }
 function setTourMode(mode) {
   tour.mode = mode;
-  $$('#mode-toggle button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  $$('#mode-toggle button').forEach(b => press(b, b.dataset.mode === mode));
   if (state.apt && state.room) enterTour(state.room);
 }
 // Копчиња за соседните соби (секогаш видливи на телефон, во двата режими)
@@ -927,7 +1005,7 @@ function renderMinimap(apt, roomId) {
   const cur = L.rooms.find(r => r.id === roomId);
   $('#minimap').innerHTML =
     `<svg viewBox="-.2 -.2 ${L.w + .4} ${L.h + .4}">${rects}
-      <circle cx="${cur.x + cur.w / 2}" cy="${cur.y + cur.h / 2}" r=".28" fill="#16181d"/></svg>
+      <g transform="translate(${cur.x + cur.w / 2} ${cur.y + cur.h / 2})"><path class="cone" d="M0 0 L-1.15 -1.75 A2.1 2.1 0 0 1 1.15 -1.75 Z"/><circle r=".28" fill="#16181d"/></g></svg>
      <div class="cap">Стан ${apt.id} · ${cur.name}</div>`;
   $$('#minimap .r').forEach(r => r.addEventListener('click', () => enterTour(r.dataset.room)));
 }
@@ -961,7 +1039,9 @@ const state = { view: 'building', apt: null, room: null, dim: '3d' };
 function showView(name) {
   state.view = name;
   for (const v of ['building', 'apartment', 'tour']) {
-    $('#view-' + v).classList.toggle('active', v === name);
+    const n = $('#view-' + v);
+    n.classList.toggle('active', v === name);
+    n.inert = v !== name;                      // скриените екрани не примаат фокус ни допир
   }
   if (name !== 'tour') {
     cancelAnimationFrame(cam.raf); cancelAnimationFrame(photo.raf); photo.layer = null;
@@ -982,20 +1062,28 @@ function renderSteps() {
       const cls = i < cur ? 'done' : i === cur ? 'cur' : '';
       const inner = `<i>${i < cur ? ICON.check : i + 1}</i><span>${label[i]}</span>`;
       return i < cur && act[i]
-        ? `<button class="${cls}" data-action="${act[i]}">${inner}</button>`
+        ? `<button class="${cls}" data-action="${act[i]}" aria-label="Назад: ${label[i]}">${inner}</button>`
         : `<span class="step ${cls}" ${i === cur ? 'aria-current="step"' : ''}>${inner}</span>`;
     }).join('<b class="sep" aria-hidden="true"></b>');
   });
 }
-function openApartment(id) {
+function showApartment(id) {
   const apt = APTS.find(a => a.id === id);
   state.apt = apt;
-  closeDrawer();
+  hideDrawer();
   $('#view-building').classList.add('leaving');
   showView('apartment');
   renderAptCard(apt);
+  $('#apt-card').scrollTop = 0;
+  $('#view-apartment .back').focus({ preventScroll: true });
   requestAnimationFrame(() => renderPlan(apt, true));
-  if (!seen.has('plan')) setTimeout(showPlanCoach, 2000);
+  if (!seen.has('plan')) setTimeout(showPlanCoach, 1600);
+  // додека се гледа планот, тивко вчитај ја првата соба за прошетката да почне веднаш
+  const first = apt.layout.rooms[0].pano;
+  if (first && !(navigator.connection && navigator.connection.saveData)) setTimeout(() => {
+    if (state.apt !== apt) return;
+    new Image().src = first.preview; new Image().src = first.src;
+  }, 1500);
 }
 // Еднократно упатство над планот
 function showPlanCoach() {
@@ -1003,31 +1091,107 @@ function showPlanCoach() {
   const c = $('#plan-coach');
   c.innerHTML = `${ICON.hand}<span>${isTouch() ? 'Допрете' : 'Кликнете'} на соба за 360° поглед</span>`;
   c.classList.add('show');
-  seen.set('plan');
   const hide = () => c.classList.remove('show');
   setTimeout(hide, 5200);
   $('#plan-wrap').addEventListener('pointerdown', hide, { once: true });
 }
-function enterTour(roomId) {
-  const apt = state.apt;
+function showRoom(roomId) {
+  const apt = state.apt, fresh = state.view !== 'tour';
   const room = apt.layout.rooms.find(r => r.id === roomId);
   state.room = roomId;
+  seen.set('plan');                              // знае дека собите се отвораат
   $('#room-name').textContent = room.name;
-  if (state.view !== 'tour') {
+  if (fresh) {
     showView('tour');
-    $('#hint').classList.toggle('hide', seen.has('tour'));
+    $('#view-tour .back').focus({ preventScroll: true });
+    const hint = $('#hint');
+    hint.classList.toggle('hide', seen.has('tour'));
+    clearTimeout(showRoom.t);
+    showRoom.t = setTimeout(() => { hint.classList.add('hide'); if (state.view === 'tour') seen.set('tour'); }, 6000);
   }
-  buildTour(apt, room);
   renderMinimap(apt, roomId);
   renderRoomNav(apt, room);
+  buildTour(apt, room);
 }
-function toPlan() {
-  showView('apartment');
-  renderPlan(state.apt, false);
+
+/* Историја: секој чекор (кат, стан, прошетка) е запис во прелистувачот, па копчето „назад“ на
+   телефонот враќа еден чекор наместо да ја напушти страницата. Во history.state се чува целата патека. */
+const nav = { path: [{ k: 'building' }], busy: 0 };
+const navTop = () => nav.path[nav.path.length - 1];
+const isPanel = e => e.k === 'floor' || e.k === 'list' || e.k === 'about';
+function navUrl() {
+  const a = nav.path.find(e => e.k === 'apt');
+  return location.pathname + location.search + (a ? `#stan-${a.id}${navTop().k === 'tour' ? '-360' : ''}` : '');
 }
-function toBuilding() {
-  $('#view-building').classList.remove('leaving');
-  showView('building');
+function navigate(entry, replace = false) {
+  nav.path = [...(replace ? nav.path.slice(0, -1) : nav.path), entry];
+  history[replace ? 'replaceState' : 'pushState']({ path: nav.path }, '', navUrl());
+  renderEntry(entry);
+}
+function renderEntry(e) {
+  if (e.k === 'apt') {
+    if (state.view === 'tour' && state.apt && state.apt.id === e.id) {
+      showView('apartment');
+      renderPlan(state.apt, false);
+      $('#view-apartment .back').focus({ preventScroll: true });
+    } else if (state.view !== 'apartment' || !state.apt || state.apt.id !== e.id) showApartment(e.id);
+    return;
+  }
+  if (e.k === 'tour') {
+    if (!state.apt || state.apt.id !== e.id) { state.apt = APTS.find(a => a.id === e.id); renderAptCard(state.apt); }
+    return showRoom(e.room);
+  }
+  if (state.view !== 'building') {
+    $('#view-building').classList.remove('leaving');
+    showView('building');
+  }
+  if (e.k === 'floor') showFloor(e.f);
+  else if (e.k === 'list') showList(e.filter);
+  else if (e.k === 'about') showAbout();
+  else { hideDrawer(); scheduleAttract(); }
+}
+// Врати се до последниот чекор што одговара (преку историјата, за да останат усогласени)
+function backTo(match) {
+  if (Date.now() < nav.busy) return;            // веќе се враќа (двоен клик)
+  let i = nav.path.length - 1;
+  while (i > 0 && !match(nav.path[i])) i--;
+  const d = i - (nav.path.length - 1);
+  if (!d) return;
+  nav.busy = Date.now() + 400;
+  history.go(d);
+}
+addEventListener('popstate', e => {
+  nav.busy = 0;
+  const dlg = $('dialog[open]');
+  if (dlg) {                                     // „назад“ со отворен формулар: затвори го само него
+    dlg.close();
+    history.pushState({ path: nav.path }, '', navUrl());
+    return;
+  }
+  nav.path = (e.state && e.state.path) || [{ k: 'building' }];
+  renderEntry(navTop());
+});
+const openFloor = f => navigate({ k: 'floor', f }, isPanel(navTop()));
+const openList = (filter = 'all') => navigate({ k: 'list', filter }, isPanel(navTop()));
+const openAbout = () => navigate({ k: 'about' }, isPanel(navTop()));
+const openApartment = id => navigate({ k: 'apt', id }, navTop().k === 'apt');
+const enterTour = room => navigate({ k: 'tour', id: state.apt.id, room }, navTop().k === 'tour');
+const toPlan = () => backTo(e => e.k === 'apt');
+const toBuilding = () => backTo(e => e.k !== 'apt' && e.k !== 'tour');
+// Прво отворање: врати ја зачуваната состојба (освежување) или отвори го станот од линкот (#stan-6A)
+function startNav() {
+  if (history.state && Array.isArray(history.state.path)) nav.path = history.state.path;
+  else {
+    const m = location.hash.match(/^#stan-(\d+[A-C])(-360)?$/i);
+    const apt = m && APTS.find(a => a.id === m[1].toUpperCase() && a.status !== 'sold');
+    history.replaceState({ path: nav.path }, '', location.pathname + location.search);
+    if (apt) {
+      nav.path = [...nav.path, { k: 'apt', id: apt.id }];
+      history.pushState({ path: nav.path }, '', navUrl());
+      if (m[2]) { nav.path = [...nav.path, { k: 'tour', id: apt.id, room: 'living' }]; history.pushState({ path: nav.path }, '', navUrl()); }
+    }
+  }
+  if (nav.path.length > 1) renderEntry(navTop());
 }
 
 /* ---------- Упатство при мирување ----------
@@ -1036,13 +1200,15 @@ function toBuilding() {
    појавува балонче „Поминете со глувчето преку зградата“. Секое движење го крие,
    а по нови 3 секунди мирување се враќа. */
 const IDLE_MS = 3000;
-const attract = { timer: 0, on: false, step: 0 };
+const attract = { timer: 0, on: false, step: 0, runs: 0 };
 const ATTRACT_FLOORS = () => APTS.filter(a => a.status === 'available').map(a => a.floor)
   .filter((f, i, arr) => arr.indexOf(f) === i).sort((a, b) => ((a * 7) % 11) - ((b * 7) % 11));
 const canGuide = () => state.view === 'building' && !$('#drawer').classList.contains('open')
   && !$('dialog[open]') && !fxState.hover && document.visibilityState === 'visible';
 
-function scheduleAttract(delay = IDLE_MS) {
+// Првите пати по 3 секунди, потоа сè поретко; откако посетителот отворил кат, само по подолго мирување
+const guideDelay = () => (seen.has('floor') ? 25000 : attract.runs >= 3 ? 20000 : IDLE_MS);
+function scheduleAttract(delay = guideDelay()) {
   clearTimeout(attract.timer);
   if (state.view !== 'building') return;
   attract.timer = setTimeout(startGuide, delay);
@@ -1052,7 +1218,7 @@ function startGuide() {
   attract.on = true;
   $('#view-building').classList.add('attract');
   const target = ATTRACT_FLOORS()[attract.step++ % ATTRACT_FLOORS().length];
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return settleGuide(target);
+  if (reducedMotion() || attract.runs > 0) { setActiveFloor(target); return settleGuide(target); }
   // светлото поминува од 1. кат до избраниот, кат по кат
   let f = 1;
   const sweep = () => {
@@ -1067,18 +1233,19 @@ function startGuide() {
 function settleGuide(f) {
   if (!attract.on) return;
   placeCoach(f);
-  // по малку време балончето се крие и, ако сè уште е мирно, светлото повторно поминува
+  // по малку време балончето и светлото се кријат, и фотографијата останува мирна до следното упатство
   attract.timer = setTimeout(() => {
-    $('#coach').classList.remove('show');
-    attract.timer = setTimeout(() => { if (attract.on) startGuide(); }, 1400);
-  }, 3200);
+    attract.runs++;
+    stopAttract();
+    scheduleAttract(attract.runs >= 3 ? 20000 : 9000);
+  }, 4200);
 }
 function placeCoach(f) {
   const c = $('#coach');
   const r = $(`.floor-hit[data-floor="${f}"]`).getBoundingClientRect();
-  c.innerHTML = `${ICON.hand}<span>${isTouch() ? 'Допрете кат за да ги видите становите' : 'Поминете со глувчето преку зградата'}</span>`;
+  c.innerHTML = `${ICON.hand}<span>${isTouch() ? 'Допрете кат за да ги видите становите' : 'Поминете преку зградата и кликнете на кат'}</span>`;
   c.style.left = Math.max(150, Math.min(innerWidth - 150, r.left + r.width / 2)) + 'px';
-  c.style.top = r.top + 'px';
+  c.style.top = Math.max(58, r.top) + 'px';                  // да не излезе над екранот
   c.classList.remove('show'); void c.offsetWidth; c.classList.add('show');
 }
 function stopAttract() {
@@ -1107,6 +1274,7 @@ document.addEventListener('click', e => {
     else if (act === 'tour') enterTour(state.apt.layout.rooms[0].id);
     else if (act === 'offer') openInquiry(state.apt);
     else if (act === 'help') openHelp();
+    else if (act === 'free') toggleFree(a);
     else if (act === 'zoom-in') tour.viewer && tour.viewer.zoom(0.8);
     else if (act === 'zoom-out') tour.viewer && tour.viewer.zoom(1.25);
     else if (act === 'gyro') toggleGyro(a);
@@ -1121,11 +1289,10 @@ document.addEventListener('click', e => {
 async function toggleGyro(btn) {
   const v = tour.viewer;
   if (!v) return;
-  const on = v.gyroOn ? (v.setGyro(false), false) : await v.setGyro(true);
-  btn.classList.toggle('on', on);
-  btn.setAttribute('aria-pressed', on);
-  if (!on && !v.gyroOn && btn.dataset.tried) toast('Движењето на телефонот не е достапно на овој уред.');
-  btn.dataset.tried = 1;
+  const off = v.gyroOn;
+  const on = off ? (v.setGyro(false), false) : await v.setGyro(true);
+  press(btn, on);
+  if (!on && !off) toast('Движењето на телефонот не е достапно на овој уред.');
 }
 function toggleFullscreen() {
   const t = $('#view-tour');
@@ -1151,6 +1318,7 @@ addEventListener('resize', () => {
   clearTimeout(rT);
   rT = setTimeout(() => {
     fitTour(); fitPhoto(); fitHero(); positionTip();
+    requestAnimationFrame(() => { frameSelectedFloor(); positionTip(); });
     if (attract.on) placeCoach(fxState.floor);
     if (state.view === 'apartment' && state.apt) renderPlan(state.apt, false);
   }, 150);
@@ -1162,12 +1330,13 @@ addEventListener('resize', () => {
 function openInquiry(apt) {
   const dlg = $('#inquiry');
   const form = $('form', dlg);
-  form.reset();
+  if (dlg.classList.contains('sent')) form.reset();   // внесеното останува ако само го затвориле
   dlg.classList.remove('sent');
   $('#inq-apt').textContent = apt ? `Стан ${apt.id} · ${apt.layout.label} · ${apt.area} m² · ${euro(apt.price)}` : '';
   form.elements.apt.value = apt ? apt.id : '';
   $$('.err', form).forEach(e => e.textContent = '');
   dlg.showModal();
+  if (tour.viewer) tour.viewer.hold(true);
 }
 function submitInquiry(e) {
   e.preventDefault();
@@ -1188,11 +1357,20 @@ function submitInquiry(e) {
   $('#inquiry form').addEventListener('submit', submitInquiry);
   $$('dialog').forEach(dlg => {
     $$('[data-close]', dlg).forEach(b => b.addEventListener('click', () => dlg.close()));
-    dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });   // клик надвор
+    // клик надвор го затвора, но само ако и почнал надвор (да не се изгуби внесен текст при означување)
+    let outside = false;
+    const isOut = e => { const b = dlg.getBoundingClientRect(); return e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom; };
+    dlg.addEventListener('pointerdown', e => { outside = isOut(e); });
+    dlg.addEventListener('click', e => { if (e.target === dlg && outside && isOut(e)) dlg.close(); });
+    dlg.addEventListener('close', () => { if (tour.viewer) tour.viewer.hold(false); });
   });
 })();
 
 buildHero();
+$('#drawer').inert = true;
+for (const v of ['apartment', 'tour']) $('#view-' + v).inert = true;
 renderSteps();
 $('#gyro-btn').hidden = !isTouch() || !window.DeviceOrientationEvent;
-scheduleAttract();
+$('[data-action="fullscreen"]').hidden = !document.fullscreenEnabled;   // iPhone нема цел екран за страници
+startNav();
+if (state.view === 'building') scheduleAttract();

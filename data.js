@@ -11,7 +11,7 @@
 // Ако сакаш вистински/AI слики за собите, додади image: 'img/spalna.jpg' на собата.
 const LAYOUTS = {
   A: {
-    label: 'Едносoбен стан', bedrooms: 1, facing: 'Југ', w: 10, h: 6,
+    label: 'Еднособен стан', bedrooms: 1, facing: 'Југ', w: 10, h: 6,
     balcony: { room: 'living', door: 3.2, w: 4.4, d: 1.4 },   // излез на балкон: ширина на вратата, балкон w × d
     rooms: [
       { id: 'living',  name: 'Дневна и кујна', scene: 'living',  x: 4,   y: 0,   w: 6,   h: 6 },
@@ -215,7 +215,7 @@ function furnishPlan(r) {
       lounge(-1.7, -1.0);                            // тип Б: софата ја дели дневната од трпезаријата, вратата е под ТВ-то
       dining(5.15, 1.6);
       kitchen(2.13);
-      add(3.75, 3.72, 0.34, 0.34, 1.2, COL.woodL, 0, 'round', 'floorlamp');
+      add(0.25, 0.4, 0.34, 0.34, 1.2, COL.woodL, 0, 'round', 'floorlamp');
       add(6.3, 0.25, 0.5, 0.5, 0.85, COL.green, 0, 'round', 'plant');
       break;
     }

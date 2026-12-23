@@ -6,7 +6,7 @@
    еквиректангуларната панорама (2:1 слика, 360° × 180°).
 
    Употреба:
-     const v = Pano360(canvasElement, { onHotspot, onFirstMove });
+     const v = Pano360(canvasElement, { layer, onHotspot, onFirstMove, onLoading, onTurn, onError, onLost });
      v.load({ src, preview, yaw, hotspots: [{ yaw, pitch, label, id }] });
      v.destroy();
    Агли се во степени. yaw 0 = средина на сликата, позитивно = десно.
@@ -68,7 +68,10 @@ function Pano360(canvas, opts = {}) {
   // Камера: моментална (cur) и целна (to) вредност; движењето е мазно (lerp)
   const cam = { yaw: 0, pitch: 0, fov: 80, to: { yaw: 0, pitch: 0, fov: 80 }, vel: 0, fade: 0, fadeTo: 1 };
   const FOV_MIN = 35, FOV_MAX = 100;
-  let raf = 0, hotspots = [], spotEls = [], loadToken = 0, idleSpin = true, moved = false, gyro = null;
+  // бавното вртење покажува дека погледот се движи; запира по 10 секунди (или никогаш не почнува, ако корисникот бара помалку движење)
+  const SPIN_MS = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 10000;
+  let raf = 0, hotspots = [], spotEls = [], loadToken = 0, idleSpin = SPIN_MS > 0, spinT0 = 0, moved = false, gyro = null;
+  let held = false, stale = true, lastKey = '';
   const layer = opts.layer;                  // HTML слој за копчињата (hotspots)
 
   function resize() {
@@ -93,27 +96,45 @@ function Pano360(canvas, opts = {}) {
     return { x: canvas.clientWidth / 2 + (x / -z) / t * h / 2, y: h / 2 - (y / -z) / t * h / 2 };
   }
 
-  function frame() {
-    resize();
-    if (idleSpin && !gyro) cam.to.yaw += 0.025;              // бавно вртење додека корисникот не допре
-    if (Math.abs(cam.vel) > 0.001 && !drag) { cam.to.yaw += cam.vel; cam.vel *= 0.92; }
-    const k = gyro ? 0.25 : 0.14;
-    cam.yaw += wrap(cam.to.yaw - cam.yaw) * k;
-    cam.pitch += (cam.to.pitch - cam.pitch) * k;
-    cam.fov += (cam.to.fov - cam.fov) * 0.14;
-    cam.fade += (cam.fadeTo - cam.fade) * 0.12;
+  function draw() {
     gl.uniform2f(u.res, canvas.width, canvas.height);
     gl.uniform1f(u.yaw, cam.yaw * R);
     gl.uniform1f(u.pitch, cam.pitch * R);
     gl.uniform1f(u.tanHalf, Math.tan(cam.fov * R / 2));
     gl.uniform1f(u.fade, cam.fade);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    placeSpots();
+    opts.onTurn && opts.onTurn(cam.yaw);
+  }
+  // Копче на секоја врата; ако вратата е надвор од кадарот, копчето чека на работ од екранот на таа страна
+  function placeSpots() {
+    const W = canvas.clientWidth, H = canvas.clientHeight, used = [0, 0];
     spotEls.forEach((el, i) => {
-      const s = hotspots[i], pt = project(s.yaw, s.pitch);
-      if (!pt) { el.style.visibility = 'hidden'; return; }
-      el.style.visibility = 'visible';
+      const s = hotspots[i], half = el._half + 14;
+      let pt = project(s.yaw, s.pitch);
+      const off = !pt || pt.x < half || pt.x > W - half;
+      const right = wrap(s.yaw - cam.yaw) >= 0;
+      if (off) pt = { x: right ? W - half : half, y: H * 0.42 + 54 * used[+right]++ };
+      el.classList.toggle('edge', off);
+      el.classList.toggle('right', off && right);
       el.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0)`;
     });
+  }
+
+  function frame() {
+    resize();
+    if (idleSpin && !gyro && spinT0) {
+      if (performance.now() - spinT0 > SPIN_MS) idleSpin = false; else cam.to.yaw += 0.025;
+    }
+    if (Math.abs(cam.vel) > 0.001 && !drag) { cam.to.yaw += cam.vel; cam.vel *= 0.92; }
+    const k = gyro ? 0.25 : 0.14;
+    cam.yaw += wrap(cam.to.yaw - cam.yaw) * k;
+    cam.pitch += (cam.to.pitch - cam.pitch) * k;
+    cam.fov += (cam.to.fov - cam.fov) * 0.14;
+    cam.fade += (cam.fadeTo - cam.fade) * 0.12;
+    // цртај само кога нешто се сменило: мирен поглед не ја троши батеријата
+    const key = [cam.yaw.toFixed(3), cam.pitch.toFixed(3), cam.fov.toFixed(2), cam.fade.toFixed(3), canvas.width, canvas.height].join();
+    if (key !== lastKey) { lastKey = key; draw(); }
     raf = requestAnimationFrame(frame);
   }
 
@@ -209,31 +230,57 @@ function Pano360(canvas, opts = {}) {
   }
   const loadImg = s => new Promise((ok, fail) => { const i = new Image(); i.decoding = 'async'; i.onload = () => ok(i); i.onerror = fail; i.src = s; });
 
+  // Снимка од старата соба што се претопува и малку се приближува над новата (како чекор низ врата)
+  const ghost = document.createElement('canvas');
+  ghost.className = 'pano-ghost';
+  ghost.setAttribute('aria-hidden', 'true');
+  canvas.after(ghost);
+  function dissolve() {
+    if (!SPIN_MS || !ghost.animate || !canvas.width) return;   // помалку движење: без претопување
+    draw();                                                    // снимката мора да е веднаш по цртањето
+    const k = Math.min(1, 1280 / canvas.width);
+    ghost.width = canvas.width * k; ghost.height = canvas.height * k;
+    ghost.getContext('2d').drawImage(canvas, 0, 0, ghost.width, ghost.height);
+    ghost.getAnimations().forEach(a => a.cancel());
+    ghost.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.12)' }],
+      { duration: 480, easing: 'cubic-bezier(.3, 0, .2, 1)' });
+  }
+
+  const wait = ms => new Promise(r => setTimeout(r, ms));
   let firstLoad = true;
   async function load({ src, preview, yaw = 0, pitch = 0, hotspots: hs = [] }) {
-    const token = ++loadToken;
+    const token = ++loadToken, now = () => token === loadToken;
+    const busy = on => { if (now() && opts.onLoading) opts.onLoading(on); };
     if (firstLoad) {                                          // телефон исправен: поширок поглед
       firstLoad = false;
       cam.to.fov = cam.fov = canvas.clientWidth < canvas.clientHeight ? 96 : 74;
     }
-    cam.fadeTo = 0;                                            // кратко затемнување меѓу собите
-    const fullP = loadImg(src);
-    const first = preview ? await loadImg(preview).catch(() => null) : null;
-    if (token !== loadToken) return;
-    await new Promise(r => setTimeout(r, cam.fade > 0.2 ? 180 : 0));
-    if (first) upload(first); else upload(await fullP);
+    const enter = stale;                                       // прва соба од оваа прошетка: од црно, без стара слика
+    if (enter) { cam.fade = cam.fadeTo = 0; setHotspots([]); }
+    const slow = setTimeout(() => busy(true), enter ? 0 : 250);
+    const fullP = loadImg(src).catch(() => null);
+    const [prev] = await Promise.all([preview ? loadImg(preview).catch(() => null) : null, wait(enter ? 0 : 160)]);
+    const first = prev || await fullP;
+    clearTimeout(slow);
+    if (!now()) return;
+    if (!first) { busy(false); opts.onError && opts.onError(); return; }
+    if (!enter) dissolve();
+    stale = false;
+    upload(first);
     cam.yaw = cam.to.yaw = yaw; cam.pitch = cam.to.pitch = pitch;
-    cam.fov = cam.to.fov * 1.12;                               // мал „влез“ во собата
-    cam.fadeTo = 1; cam.vel = 0;
+    cam.to.fov = Math.max(cam.to.fov, canvas.clientWidth < canvas.clientHeight ? 88 : 68);
+    cam.fov = cam.to.fov * 1.1;                                // мал „влез“ во собата
+    if (!enter) cam.fade = 1;
+    cam.fadeTo = 1; cam.vel = 0; lastKey = '';
+    if (!spinT0) spinT0 = performance.now();
     if (gyro) gyro.base = null;
     setHotspots(hs);
-    opts.onLoading && opts.onLoading(!!first);
-    if (first) {
-      const full = await fullP.catch(() => null);
-      if (token !== loadToken) return;
-      if (full) upload(full);
-      opts.onLoading && opts.onLoading(false);
-    }
+    if (first !== prev) return busy(false);                    // веќе е во полна резолуција
+    busy(true);
+    const full = await fullP;
+    if (!now()) return;
+    if (full) { upload(full); lastKey = ''; }
+    busy(false);
   }
 
   function setHotspots(list) {
@@ -245,14 +292,27 @@ function Pano360(canvas, opts = {}) {
       el.innerHTML = `<button type="button"><span class="ring"></span>${s.label}</button>`;
       const b = el.querySelector('button');
       b.addEventListener('pointerdown', e => e.stopPropagation());
-      b.addEventListener('click', () => opts.onHotspot && opts.onHotspot(s));
+      b.addEventListener('click', () => {
+        if (SPIN_MS) { cam.to.yaw = cam.yaw + wrap(s.yaw - cam.yaw); cam.to.fov = Math.max(FOV_MIN, cam.fov * 0.85); }   // сврти се кон вратата
+        opts.onHotspot && opts.onHotspot(s);
+      });
       layer.appendChild(el);
+      el._half = b.offsetWidth / 2;
       return el;
     });
   }
 
+  // Телефонот може да ја ослободи графичката меморија (друга апликација, малку меморија)
+  function onCtxLost(e) { e.preventDefault(); cancelAnimationFrame(raf); raf = 0; loadToken++; }
+  function onCtxBack() { destroy(); opts.onLost && opts.onLost(); }
+  canvas.addEventListener('webglcontextlost', onCtxLost);
+  canvas.addEventListener('webglcontextrestored', onCtxBack);
+
   function destroy() {
     cancelAnimationFrame(raf);
+    ghost.remove();
+    canvas.removeEventListener('webglcontextlost', onCtxLost);
+    canvas.removeEventListener('webglcontextrestored', onCtxBack);
     setGyro(false);
     spotEls.forEach(el => el.remove());
     canvas.removeEventListener('pointerdown', onDown);
@@ -266,11 +326,12 @@ function Pano360(canvas, opts = {}) {
   raf = requestAnimationFrame(frame);
   return {
     load, destroy, setGyro,
-    // запира и незавршено вчитување, за пораката „Висока резолуција…“ да не остане над друга соба
-    pause: () => { cancelAnimationFrame(raf); raf = 0; loadToken++; opts.onLoading && opts.onLoading(false); },
-    resume: () => { if (!raf) raf = requestAnimationFrame(frame); },
+    // запира и незавршено вчитување, за пораката за вчитување да не остане над друга соба
+    pause: () => { cancelAnimationFrame(raf); raf = 0; loadToken++; stale = true; opts.onLoading && opts.onLoading(false); },
+    resume: () => { if (!raf && !held) raf = requestAnimationFrame(frame); },
+    // додека е отворен формуларот, погледот мирува (вчитувањето продолжува)
+    hold: on => { held = on; if (on) { cancelAnimationFrame(raf); raf = 0; } else if (!stale && !raf) raf = requestAnimationFrame(frame); },
     zoom: f => { zoomBy(f); markMoved(); },
     get gyroOn() { return !!gyro; },
-    stopSpin: () => { idleSpin = false; },
   };
 }

@@ -43,14 +43,15 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 .view {
   position: fixed; inset: 0;
   opacity: 0; visibility: hidden;
-  transform: scale(1.04);
-  transition: opacity .7s ease, transform 1s var(--ease), visibility 0s .7s;
+  transform: scale(1.02); pointer-events: none;
+  transition: opacity .22s cubic-bezier(.3, 0, 1, 1), transform .22s cubic-bezier(.3, 0, 1, 1), visibility 0s .22s;
 }
+.view:not(.active) * { pointer-events: none !important; }   /* екранот што заминува не фаќа допири */
 .view.active {
-  opacity: 1; visibility: visible; transform: none;
-  transition: opacity .7s ease, transform 1s var(--ease), visibility 0s;
+  opacity: 1; visibility: visible; transform: none; pointer-events: auto;
+  transition: opacity .34s cubic-bezier(.2, 0, 0, 1) .06s, transform .45s cubic-bezier(.2, 0, 0, 1) .06s, visibility 0s;
 }
-#view-building.leaving { transform: scale(1.25); }
+#view-building.leaving { transform: scale(1.08); }
 
 /* ---------- 1. Зграда ---------- */
 #scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transition: transform .55s var(--ease); }
@@ -77,11 +78,11 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 
 /* ---------- Ефект на избран кат ---------- */
 /* 1) „рефлектор“: остатокот од сликата се затемнува */
-.fx-dim { fill: #04060d; opacity: 0; transition: opacity .55s var(--ease); pointer-events: none; }
+.fx-dim { fill: #04060d; opacity: 0; transition: opacity .25s ease-out; pointer-events: none; }
 #scene.spot .fx-dim { opacity: .5; }
 
 /* 2) кат што свети, со двете фасади околу аголот */
-.fx { opacity: 0; transition: opacity .35s ease; pointer-events: none; }
+.fx { opacity: 0; transition: opacity .18s ease-out; pointer-events: none; }
 .fx.on { opacity: 1; }
 #fx-left, #fx-right { mix-blend-mode: screen; }
 .fx-outline {
@@ -90,7 +91,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 }
 .fx-corner { stroke: #fff; stroke-width: 1.6; stroke-linecap: round; opacity: .75; vector-effect: non-scaling-stroke; }
 .fx-dot { fill: #fff; stroke: rgba(255, 200, 120, .6); stroke-width: 10; }
-.fx.on .fx-dot { animation: dotPulse 1.8s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.fx.on .fx-dot { animation: dotPulse 1.8s ease-out 2; transform-box: fill-box; transform-origin: center; }
 @keyframes dotPulse { 0% { stroke-width: 0; stroke-opacity: .8; } 100% { stroke-width: 26; stroke-opacity: 0; } }
 
 /* 3) светлосен одблесок што поминува преку катот */
@@ -784,7 +785,6 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
   .specs { margin: 14px 0; }
   .specs div { padding: 9px 6px; }
   .specs b { font-size: 16px; }
-  #view-apartment:not(.no-plan) :is(.roomlist, .rooms-h) { display: none; }
   .thumbs {
     grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 40%;
     overflow-x: auto; margin: 0 -20px 4px; padding: 0 20px 6px; scroll-padding: 0 20px;
@@ -802,7 +802,6 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 
   /* ---- Прошетка ---- */
   #view-tour .pill { font-size: 12px; max-width: calc(100% - 130px); overflow: hidden; text-overflow: ellipsis; left: auto; right: 12px; transform: none; }
-  .hint { bottom: auto; top: 70px; white-space: nowrap; font-size: 11.5px; }
   .minimap { width: 112px; padding: 6px; bottom: calc(14px + var(--safe-b)); left: 12px; }
   .minimap .cap { display: none; }
   .plan-btn { right: 12px; bottom: calc(14px + var(--safe-b)); padding: 11px 14px; font-size: 12.5px; }
@@ -836,7 +835,6 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
   .floor-rail button { padding: 2px 8px 2px 6px; font-size: 11.5px; }
   .drawer { top: 70px; bottom: 12px; }
   .apt-card { width: 320px; padding: 18px; }
-  #view-apartment:not(.no-plan) :is(.roomlist, .rooms-h) { display: none; }
   .plan-wrap { right: 330px; top: 56px; bottom: 60px; }
   .toggle { left: calc((100% - 330px) / 2); bottom: 12px; }
 }
@@ -846,7 +844,6 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 @media (max-width: 860px) and (orientation: portrait) {
   .how { gap: 6px 12px; font-size: 12px; margin-bottom: 12px; }
   .hero-copy .touch-only { display: none; }
-  .cta { display: none; }                        /* на телефон листата со катови е веднаш под текстот */
   .nav .icon-btn { width: 36px; }
   .nav button { padding: 9px 11px; }
 
@@ -855,7 +852,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
   .steps > :not(.sep) span { display: none; }
   .steps .cur span { display: inline; padding-right: 6px; }
   .steps .sep { width: 8px; }
-  .coach.light { left: 50%; top: auto; bottom: calc(var(--sheet) + 70px); }
+  .coach.light { left: 50%; top: auto; bottom: calc(var(--sheet) + 8px); }
   .coach.light::after { display: none; }
 
   .tour-tools { top: 64px; right: 12px; }
@@ -873,12 +870,132 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
   .hs.photo { display: none; }
 }
 @media (max-height: 520px) and (orientation: landscape) {
-  .how, .cta { display: none; }
+  .how { display: none; }
   .tour-bottom .minimap { width: 120px; }
   .room-name { display: none; }
 }
 
+/* ---------- Станови на фасадата ---------- */
+.unit-fill { fill: transparent; stroke: transparent; stroke-width: 1.6; vector-effect: non-scaling-stroke; pointer-events: none; cursor: pointer; transition: fill .18s ease-out, stroke .18s ease-out; }
+.unit-fill.sel { pointer-events: auto; stroke: rgba(255, 255, 255, .55); }
+.unit-fill.sel.available { fill: rgba(127, 209, 168, .26); }
+.unit-fill.sel.reserved { fill: rgba(242, 196, 109, .24); }
+.unit-fill.sel.sold { fill: rgba(20, 22, 30, .38); cursor: not-allowed; }
+.free-only .unit-fill.available { pointer-events: auto; fill: rgba(94, 214, 154, .34); stroke: rgba(176, 245, 209, .85); }
+.unit-fill.hl, .unit-fill.sel:hover, .free-only .unit-fill.available:hover { fill: rgba(127, 232, 180, .55); stroke: #fff; }
+.unit-fill.reserved.hl, .unit-fill.sel.reserved:hover { fill: rgba(242, 196, 109, .5); }
+.unit-fill.sold.hl, .unit-fill.sel.sold:hover { fill: rgba(20, 22, 30, .5); }
+
+/* ---------- Главни копчиња ---------- */
+.cta-row { display: flex; flex-wrap: wrap; gap: 10px; }
+.cta.ghost { background: rgba(16, 19, 28, .55); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
+.cta.ghost:hover { background: rgba(16, 19, 28, .8); }
+.cta.ghost[aria-pressed="true"] { background: #d9f5e6; color: #123524; box-shadow: none; }
+.cta.ghost[aria-pressed="true"] .dot { background: #2f9a68; }
+.nav .icon-btn { font-size: 19px; width: 42px; min-height: 42px; }
+
+/* ---------- План: собите се копчиња ---------- */
+.pin button .ic { font-size: 11px; opacity: .55; margin-left: -1px; }
+.per-m2 { margin-top: 4px; font-size: 12.5px; }
+.apt-card .st.available { color: #1f7a50; }
+.apt-card .st.reserved { color: #8a5a17; }
+.roomlist li:hover, .roomlist li.hl { color: #8a5a17; }
+#view-apartment :focus-visible, .inquiry :focus-visible { outline-color: #8a5a17; }
+
+/* ---------- 360°: премин меѓу соби, врати надвор од кадарот, насока на планчето ---------- */
+.pano-ghost { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; transform-origin: 50% 50%; }
+.pano-spot.edge button { background: rgba(16, 19, 28, .72); color: #fff; }
+.pano-spot.edge .ring { width: 9px; height: 9px; border-radius: 0; background: none; border: solid currentColor; border-width: 0 0 2px 2px; transform: rotate(45deg); animation: none; margin: 0 2px 0 5px; }
+.pano-spot.edge.right button { flex-direction: row-reverse; }
+.pano-spot.edge.right .ring { transform: rotate(225deg); margin: 0 5px 0 2px; }
+.minimap .cone { fill: rgba(20, 22, 28, .26); }
+.tool-group:not(:has(.tool:not([hidden]))) { display: none; }
+#view-tour:not(.is360) .tool-group:has([data-action="fullscreen"][hidden]) { display: none; }
+
+/* ---------- Телефон: почетен екран, квадратура по соби ---------- */
+@media (max-width: 600px) and (orientation: portrait) {
+  #view-building { --panel: calc(348px + var(--safe-b)); }
+  .how { display: none; }
+  .hero-copy { bottom: calc(150px + var(--safe-b)); left: 16px; right: 16px; max-width: none; }
+  .hero-copy h1 { font-size: 33px; }
+  .stats { margin-top: 10px; justify-content: space-between; gap: 12px; }
+  .cta-row { flex-wrap: nowrap; gap: 8px; margin-top: 14px; }
+  .cta-row .cta { flex: 1 1 auto; justify-content: center; min-height: 46px; padding: 8px 12px; font-size: 13.5px; white-space: nowrap; margin: 0; }
+  .cta-row .cta .ic { display: none; }
+  .pano-spot.edge { display: none; }             /* имињата на собите се веќе долу */
+  .floor-rail {
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; bottom: calc(40px + var(--safe-b)); padding: 3px;
+    overflow: visible; -webkit-mask-image: none; mask-image: none;
+  }
+  .floor-rail .rail-title { display: grid; place-items: center; order: 0; margin: 0; padding: 0; font-size: 11px; }
+  .floor-rail button { min-height: 46px; padding: 4px 0; }
+  .legend { bottom: calc(14px + var(--safe-b)); }
+  .roomlist { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; margin: 2px 0 12px; }
+  .roomlist li { padding: 9px 0; font-size: 12.5px; min-height: 40px; align-items: center; }
+  .rooms-h { display: none; }
+}
+@media (max-width: 380px) and (orientation: portrait) {
+  .topbar { padding: 14px 12px; }
+  .nav { gap: 4px; }
+  .nav button { padding: 9px 8px; font-size: 10.5px; letter-spacing: .04em; white-space: nowrap; }
+  .brand-name { font-size: 21px; letter-spacing: .26em; }
+  .brand-sub { letter-spacing: .34em; }
+  .cta-row .cta { font-size: 12.5px; padding: 8px; }
+}
+@media (max-height: 700px) and (orientation: portrait) {
+  .apt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .apt-actions .btn { margin: 0; padding: 8px; font-size: 12.5px; }
+  .specs { margin: 8px 0; }
+  .specs div { padding: 5px; }
+  .hero-copy h1 br { display: none; }
+  .hero-copy h1 { font-size: 27px; }
+  .stats { margin-top: 6px; }
+  #view-building { --panel: calc(300px + var(--safe-b)); }
+}
+@media (max-width: 860px) and (orientation: portrait) {
+  .plan-wrap { bottom: calc(var(--sheet) + 40px); }
+  .steps button.done { min-width: 38px; min-height: 38px; justify-content: center; }
+  .tool { width: 44px; height: 44px; }
+}
+
+/* ---------- Телефон хоризонтално ---------- */
+@media (max-height: 520px) and (orientation: landscape) {
+  .topbar { padding-left: max(24px, env(safe-area-inset-left)); padding-right: max(24px, env(safe-area-inset-right)); }
+  .floor-rail { left: max(12px, env(safe-area-inset-left)); }
+  .hero-copy { right: max(24px, env(safe-area-inset-right)); }
+  .hero-copy { max-width: none; }
+  .hero-copy h1 { font-size: 30px; }
+  .cta-row .cta .ic { display: none; }
+  .cta-row { margin-top: 10px; flex-wrap: nowrap; }
+  .cta-row .cta { min-height: 42px; padding: 8px 14px; font-size: 13px; white-space: nowrap; margin: 0; }
+  .drawer { padding: 16px 18px; }
+  .drawer h2 { font-size: 26px; }
+  .drawer .guide, .drawer .floorplan { display: none; }
+  .steps > :not(.sep) span { display: none; }
+  .steps .cur span { display: inline; padding-right: 6px; }
+  .steps .sep { width: 8px; }
+  #view-apartment .steps { left: calc((100% - 330px) / 2); }
+  .apt-card { padding-bottom: 0; }
+  .apt-card h2 { font-size: 26px; }
+  .apt-card .specs { margin: 8px 0; }
+  .apt-card .specs div { padding: 5px; }
+  .apt-card .thumbs { display: none; }
+  .roomlist { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  .rooms-h { display: none; }
+  .roomlist li { padding: 7px 0; font-size: 12px; }
+  .apt-actions {
+    position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 -18px; padding: 10px 18px 12px;
+    background: linear-gradient(rgba(251, 249, 246, 0), #fbf9f6 14px);
+  }
+  .apt-actions .btn { margin: 0; min-height: 44px; padding: 8px; font-size: 12.5px; }
+  .hint { bottom: 76px; font-size: 12px; padding: 8px 14px; }
+  .hint .hand { font-size: 24px; }
+  .back { left: max(16px, env(safe-area-inset-left)); }
+  .tour-bottom { left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .view, .view.active, #view-building.leaving { transform: none; }
   .kenburns, .hs .ring, .fx.on .fx-dot, #fx-sheen.run, .inquiry[open], .inquiry.sent .sent-msg,
   .coach .ic, .hint .hand, .pano-spot .ring, #coach.show { animation: none; }
   .tour-fx { animation-duration: .01s; }
