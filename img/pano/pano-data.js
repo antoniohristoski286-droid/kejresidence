@@ -15,6 +15,20 @@ window.PANO_DATA = {
      -11.3
     ]
    }
+  },
+  "bedroom": {
+   "yaw": -62,
+   "pitch": -12,
+   "doors": {
+    "living": [
+     81.3,
+     -22.7
+    ],
+    "hall": [
+     166.0,
+     -18.4
+    ]
+   }
   }
  }
 };
