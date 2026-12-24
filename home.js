@@ -102,6 +102,7 @@ function placeTags() {
   const W = innerWidth, rail = $('#floor-rail');
   for (const b of rail.children) {
     const f = +b.dataset.floor, p = st.project(TOWER.w, 0, floorZ(f) + TOWER.fh / 2), h = TOWER.fh * p.k;
+    p.x = Math.min(p.x, st.project(TOWER.w, TOWER.depth, floorZ(f) + TOWER.fh / 2).x);      // свртена на другата страна: лево од страничниот ѕид
     b.style.transform = `translate(${Math.max(46, p.x - (isPhone() ? 4 : 14)).toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-100%, -50%)`;
     b.style.height = h.toFixed(1) + 'px';
   }
