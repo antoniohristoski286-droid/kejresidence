@@ -24,7 +24,7 @@ python3 -m http.server 8000
 
 | Фајл | Што е |
 |---|---|
-| `building.jpg` | Зградата покрај реката, од дрон |
+| `building.jpg` | Зградата покрај реката, од дрон (оригинал). `building-4k.webp` (компјутер) и `building.webp` (телефон) се изострени со `tools/upscale.py` |
 | `living.jpg` | Дневна со кујна |
 | `bedroom.jpg` | Главна спална |
 | `kids.jpg` | Детска соба |
