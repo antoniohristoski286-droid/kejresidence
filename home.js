@@ -167,6 +167,11 @@ function diveInto(a) {
 /* ---------- прст и глувче ---------- */
 function setupStageInput(cv) {
   let d = null;
+  if (HOME.input) HOME.input.abort();              // по изгубена графика: без двојни слушачи
+  HOME.input = new AbortController();
+  const once = { signal: HOME.input.signal };
+  // без „клик“ по допирот: би паднал врз планот што штотуку се отворил под прстот
+  cv.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
   const at = e => HOME.stage.pick(e.clientX, e.clientY);
   cv.addEventListener('pointerdown', e => {
     if (!e.isPrimary || e.button) return;
@@ -182,7 +187,7 @@ function setupStageInput(cv) {
         const h = e.target === cv ? at(e) : null;
         cv.style.cursor = h ? 'pointer' : 'grab';
         if (e.target === cv) hoverFloor(h ? h.floor : 0);
-        if (HOME.sel) focusUnit(h && h.floor === HOME.sel ? h.floor + h.type : null);
+        if (HOME.sel && e.target === cv) focusUnit(h && h.floor === HOME.sel ? h.floor + h.type : null);
       }
       return;
     }
@@ -194,13 +199,12 @@ function setupStageInput(cv) {
     if (d.mode === 'turn') {
       const A = HOME.stage.azs;
       HOME.azTo = Math.max(A[0], Math.min(A[A.length - 1], d.az - dx * 34 / Math.min(innerWidth, 900)));
-      if (Math.abs(dx) > 40) guide.done('turn');
       HOME.stage.touch();
     } else if (d.mode === 'floors') {
       const h = at(e);
       if ((h ? h.floor : 0) !== HOME.hover) { hoverFloor(h ? h.floor : 0); if (h && navigator.vibrate) navigator.vibrate(4); }
     }
-  }, { passive: true });
+  }, { passive: true, ...once });
   const end = e => {
     if (!d || !e.isPrimary) return;
     const g = d; d = null;
@@ -214,8 +218,8 @@ function setupStageInput(cv) {
     if (!g.mode && (HOME.sel === h.floor || (HOME.free && a.status === 'available'))) return pickUnit(a);
     openFloor(h.floor);
   };
-  addEventListener('pointerup', end);
-  addEventListener('pointercancel', end);
+  addEventListener('pointerup', end, once);
+  addEventListener('pointercancel', end, once);
   cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse' && !d) { hoverFloor(0); if (HOME.sel) focusUnit(null); } });
   cv.addEventListener('keydown', e => {
     const s = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
@@ -256,6 +260,7 @@ function buildHero() {
   startStage();
 }
 function startStage() {
+  if (typeof STAGE === 'undefined') return stageFailed();
   const cv = $('#stage'), small = Math.min(innerWidth, innerHeight) < 600;
   HOME.azTo = STAGE.az[STAGE.start];
   HOME.lampTo = 1;
@@ -265,11 +270,11 @@ function startStage() {
     onDraw: placeTags,
     onReady: openCurtain,
     onFail: stageFailed,
-    onLost: () => { const n = cv.cloneNode(); cv.replaceWith(n); HOME.ready = false; startStage(); },
+    onLost: () => { const n = cv.cloneNode(); cv.replaceWith(n); HOME.intro = false; startStage(); if (HOME.stage && state.view !== 'building') HOME.stage.hold(true); },
   });
   if (!HOME.stage) return stageFailed();
   setupStageInput(cv);
-  const V = HOME.stage.V, T = homeShot();
+  const V = HOME.stage.V, T = HOME.sel ? floorShot(HOME.sel) : homeShot();
   HOME.shot = T;
   Object.assign(V, T, { lamp: 1, az: HOME.azTo });
   if (reducedMotion() || HOME.intro === false) HOME.intro = false;
@@ -281,15 +286,15 @@ function openCurtain() {
   const root = $('#view-building');
   const list = APTS.slice().sort((a, b) => a.floor - b.floor || TYPES.indexOf(a.type) - TYPES.indexOf(b.type));
   root.classList.add('lit');
-  if (!HOME.intro) { HOME.ready = true; paintLights(); HOME.stage.preload(); return; }
-  list.forEach((a, i) => setTimeout(() => HOME.stage.light(a.floor, a.type, LAMP[a.status]), 420 + i * 42));
+  if (!HOME.intro) { root.classList.add('settled'); HOME.ready = true; paintLights(); HOME.stage.preload(); return; }
+  list.forEach((a, i) => setTimeout(() => HOME.stage && HOME.stage.light(a.floor, a.type, LAMP[a.status]), 420 + i * 42));
   setTimeout(() => { HOME.ready = true; paintLights(); }, 420 + list.length * 42 + 80);
-  setTimeout(() => { HOME.intro = false; HOME.stage.preload(); if (state.view === 'building') scheduleAttract(); }, 2600);
+  setTimeout(() => { HOME.intro = false; root.classList.add('settled'); if (HOME.stage) HOME.stage.preload(); if (state.view === 'building') scheduleAttract(); }, 2600);
 }
 // Без WebGL: иста зграда како мирна слика; катовите се избираат од списокот
 function stageFailed() {
   HOME.stage = null; HOME.intro = false; HOME.ready = true;
-  $('#view-building').classList.add('lit', 'no-stage');
+  $('#view-building').classList.add('lit', 'settled', 'no-stage');
 }
 
 /* ---------- Водич ----------
@@ -326,14 +331,14 @@ const guide = {
 /* Кога никој ништо не прави: светлото еднаш поминува по катовите, со истата ознака што ја гледате под прстот */
 const attract = { timer: 0, on: false };
 const canGuide = () => state.view === 'building' && !$('#drawer').classList.contains('open')
-  && !$('dialog[open]') && !HOME.hover && HOME.ready && HOME.stage && document.visibilityState === 'visible';
+  && !$('dialog[open]') && !HOME.hover && !HOME.turning && HOME.ready && HOME.stage && document.visibilityState === 'visible';
 function scheduleAttract(delay = seen.has('g-floor') ? 30000 : 1400) {
   clearTimeout(attract.timer);
   if (state.view === 'building') attract.timer = setTimeout(startAttract, delay);
 }
 function startAttract() {
   if (!canGuide()) return scheduleAttract(4000);
-  if (seen.has('g-floor')) return;
+  if (seen.has('g-floor') || (guide.tries.floor || 0) >= 2) return;
   guide.show('floor', 0);
   if (reducedMotion()) return;
   attract.on = true;

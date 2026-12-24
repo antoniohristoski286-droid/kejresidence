@@ -162,23 +162,25 @@ function Stage(canvas, opts) {
   const loadImg = s => new Promise((ok, bad) => { const i = new Image(); i.decoding = 'async'; i.onload = () => ok(i); i.onerror = bad; i.src = s; });
 
   const n = M.az.length;
-  const frames = M.az.map(() => ({ env: null, lamp: null, big: false, used: 0, img: null, p: null }));
-  const url = (i, kind, size) => `${opts.base}${size}/${kind}-${String(i).padStart(2, '0')}.webp`;
+  const frames = M.az.map(() => ({ env: null, lamp: null, big: false, used: 0, img: null, p: null, fails: 0 }));
+  const url = (i, kind, size) => `${opts.base}${size}/${kind}-${String(i).padStart(2, '0')}.webp?v=${M.v || 1}`;
   const KEEP = opts.keep || 9;                   // колку агли држиме во графичката меморија
   let clock = 0;
   function fetchFrame(i, size = 's') {
     const f = frames[i];
-    if (size === 's') return f.p || (f.p = Promise.all([loadImg(url(i, 'env', 's')), loadImg(url(i, 'lamp', 's'))]).then(a => { f.img = a; dirty = 2; return f; }).catch(() => { f.p = null; }));
-    return f.pb || (f.pb = loadImg(url(i, 'env', 'l')).then(img => { f.imgL = img; dirty = 2; return f; }).catch(() => { f.pb = null; }));
+    // ако сликата ја нема: уште два обида со пауза, па се користи најблискиот агол
+    const failed = key => () => { if (++f.fails < 3) setTimeout(() => { f[key] = null; dirty = 2; }, 1500 * f.fails); };
+    if (size === 's') return f.p || (f.p = Promise.all([loadImg(url(i, 'env', 's')), loadImg(url(i, 'lamp', 's'))]).then(a => { f.img = a; dirty = 2; }).catch(failed('p')));
+    return f.pb || (f.pb = loadImg(url(i, 'env', 'l')).then(img => { f.imgL = img; dirty = 2; }).catch(failed('pb')));
   }
   function ensure(i, sharp) {                    // врати ја текстурата, ако сликата е стигната
     const f = frames[i];
     f.used = ++clock;
     if (!f.env && f.img) { f.env = makeTex(f.img[0]); f.lamp = makeTex(f.img[1]); f.big = false; evict(); }
-    if (sharp && f.env && !f.big && f.imgL) { gl.deleteTexture(f.env); f.env = makeTex(f.imgL); f.big = true; for (const g of frames) if (g !== f && g.big) drop(g); }
+    if (sharp && f.env && !f.big && f.imgL) { gl.deleteTexture(f.env); f.env = makeTex(f.imgL); f.imgL = null; f.big = true; for (const g of frames) if (g !== f && g.big) drop(g); }
     return !!f.env;
   }
-  function drop(f) { if (f.env) { gl.deleteTexture(f.env); gl.deleteTexture(f.lamp); } f.env = f.lamp = null; f.big = false; }
+  function drop(f) { if (f.env) { gl.deleteTexture(f.env); gl.deleteTexture(f.lamp); } f.env = f.lamp = null; if (f.big) f.pb = null; f.big = false; }
   function evict() {
     const live = frames.filter(f => f.env).sort((a, b) => a.used - b.used);
     while (live.length > KEEP) drop(live.shift());
@@ -191,7 +193,7 @@ function Stage(canvas, opts) {
   const cellTex = makeTex(cellPx, gl.NEAREST);
   const col = { B: 0, A: 1, C: 2 };
   let dirty = 2, raf = 0, last = 0, held = false, shown = false, slow = 0, dprCap = Math.min(devicePixelRatio || 1, opts.maxDpr || 2);
-  let waves = opts.waves !== false, plateTex = null, holdT = 0;
+  let waves = opts.waves !== false, plateTex = null, holdT = 0, sharpT = 0, sharpFor = -1, dead = false;
 
   function resize() {
     const w = Math.round(canvas.clientWidth * dprCap), h = Math.round(canvas.clientHeight * dprCap);
@@ -261,7 +263,8 @@ function Stage(canvas, opts) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 4, 16, 0, gl.RGBA, gl.UNSIGNED_BYTE, cellPx);
     bind(0, frames[i].env); bind(1, frames[j].env); bind(2, frames[i].lamp); bind(3, frames[j].lamp); bind(4, plateTex);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    if (rest && !frames[i].big && opts.sharp !== false) { clearTimeout(draw.t); draw.t = setTimeout(() => fetchFrame(i, 'l'), 180); }
+    const want = rest && !frames[i].big ? i : -1;                // острата слика дури кога сцената ќе застане
+    if (want !== sharpFor) { sharpFor = want; clearTimeout(sharpT); if (want >= 0) sharpT = setTimeout(() => fetchFrame(want, 'l'), 180); }
     return true;
   }
 
@@ -286,20 +289,20 @@ function Stage(canvas, opts) {
       if (!shown) { shown = true; opts.onReady && opts.onReady(); }
       opts.onDraw && opts.onDraw(V);
       // послаб уред: прво помала резолуција, па мирна вода
-      slow = dt > 30 ? slow + 1 : Math.max(0, slow - .5);
+      slow = dt > 42 ? slow + 1 : Math.max(0, slow - .5);
       if (slow > 24) { slow = 0; if (dprCap > 1.1) dprCap = Math.max(1, dprCap * .75); else waves = false; }
     }
   }
-  const start = () => { if (!raf && !held) { last = 0; dirty = 2; raf = requestAnimationFrame(loop); } };
+  const start = () => { if (!raf && !held && !dead) { last = 0; dirty = 2; raf = requestAnimationFrame(loop); } };
   const stop = () => { cancelAnimationFrame(raf); raf = 0; };
 
   // прво аголот со кој се отвора, потоа соседите нанадвор
-  const boot = () => Promise.all([loadImg(opts.base + 'plate.webp').then(i => { plateTex = makeTex(i); }), fetchFrame(M.start)]).then(() => { dirty = 2; });
+  const boot = () => Promise.all([loadImg(`${opts.base}plate.webp?v=${M.v || 1}`).then(i => { plateTex = makeTex(i); }), fetchFrame(M.start)]).then(() => { if (!frames[M.start].img) throw new Error('stage'); dirty = 2; });
   async function preload() {
     if (navigator.connection && navigator.connection.saveData) return;
     for (let r = 1; r < n; r++) for (const i of [M.start + r, M.start - r]) if (i >= 0 && i < n) { await fetchFrame(i); }
   }
-  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); stop(); });
+  canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; stop(); });
   canvas.addEventListener('webglcontextrestored', () => opts.onLost && opts.onLost());
   boot().then(() => { opts.onBoot && opts.onBoot(); }, () => opts.onFail && opts.onFail());
   start();

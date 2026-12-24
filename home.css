@@ -28,7 +28,7 @@ body { color: var(--cream); }
   opacity: 0; transition: opacity 1.1s ease-out;
 }
 .lit .stage { opacity: 1; }
-.no-stage .stage { display: none; }
+.no-stage :is(.stage, .floor-rail, .unit-tags, .tip, [data-action="free"]) { display: none; }
 .no-stage { background: var(--bg) url('img/stage/poster.webp') 50% 40% / cover; }
 .stage:focus-visible { box-shadow: inset 0 0 0 2px var(--gold); }
 .shade {
@@ -110,7 +110,6 @@ body { color: var(--cream); }
 
 /* ---------- наслов и главни копчиња ---------- */
 .hero-copy { position: absolute; right: 4.2vw; bottom: 12vh; width: max-content; max-width: 33vw; z-index: 5; text-shadow: 0 1px 24px rgba(9, 13, 17, .45); }
-.hovering .hero-copy { opacity: 1; }
 .hero-copy h1 { font-family: var(--serif); font-weight: 500; letter-spacing: -.018em; font-size: clamp(40px, 5vw, 84px); line-height: .94; margin: 0 0 22px; text-wrap: balance; }
 .stats { display: flex; flex-wrap: wrap; gap: 4px 0; margin: 0 0 26px; font-size: 15px; line-height: 1.5; }
 .stats span { white-space: nowrap; opacity: .92; }
@@ -273,6 +272,8 @@ body { color: var(--cream); }
 .plan-wrap { transform: scale(.9) translateY(24px); opacity: 0; transition: transform .8s var(--ease-out) .1s, opacity .5s ease-out .1s; }
 #view-apartment.active .plan-wrap { transform: none; opacity: 1; }
 .plan-none { color: var(--cream); }
+.no-plan .rooms-h { display: block; }
+.no-plan .toggle { display: none; }
 
 /* површини */
 .back, .back.dark, .steps, .steps.dark, .toggle, .toggle.dark, .tool-group, .room-name, .pano-loading {

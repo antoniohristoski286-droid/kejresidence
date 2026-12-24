@@ -165,6 +165,7 @@ function openDrawer(html) {
 function hideDrawer() {
   const d = $('#drawer');
   if (!d.classList.contains('open')) return;
+  guide.hide();
   d.classList.remove('open');
   d.inert = true;
   $('#view-building').classList.remove('drawer-open');
@@ -212,6 +213,7 @@ function showFloor(f) {
 }
 function showList(filter = 'all') {
   stopAttract();
+  guide.hide();
   selectFloor(0);
   const list = APTS.filter(a => a.status !== 'sold' && (filter === 'all' || a.type === filter)).sort((a, b) => a.price - b.price);
   const chip = (v, t) => `<button data-filter="${v}" aria-pressed="${filter === v}" class="${filter === v ? 'on' : ''}">${t}</button>`;
@@ -224,6 +226,7 @@ function showList(filter = 'all') {
 }
 function showAbout() {
   stopAttract();
+  guide.hide();
   selectFloor(0);
   openDrawer(`
     <h2>Кеј Резиденс</h2>
@@ -846,7 +849,10 @@ function renderEntry(e) {
   if (e.k === 'floor') showFloor(e.f);
   else if (e.k === 'list') showList(e.filter);
   else if (e.k === 'about') showAbout();
-  else { hideDrawer(); scheduleAttract(); }
+  else {
+    hideDrawer(); scheduleAttract();
+    if (document.activeElement === document.body) $('#stage').focus({ preventScroll: true });
+  }
 }
 // Врати се до последниот чекор што одговара (преку историјата, за да останат усогласени)
 function backTo(match) {

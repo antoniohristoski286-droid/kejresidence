@@ -8,6 +8,7 @@ import argparse
 import json
 import os
 import subprocess
+import time
 
 import numpy as np
 from PIL import Image, ImageFilter
@@ -59,7 +60,7 @@ srgb = np.where(img <= .0031308, img * 12.92, 1.055 * np.power(np.maximum(img, 1
 im = Image.fromarray((srgb * 255 + .5).astype('uint8'))
 im = im.filter(ImageFilter.GaussianBlur(1.5)).resize((A.plate, round(A.plate * im.height / im.width)), Image.LANCZOS)   # мала длабинска нејаснотија
 im.save(f'{OUT}/plate.webp', quality=80, method=6)
-data = {'az': az, 'start': min(range(len(az)), key=lambda i: abs(az[i] - A.start)), 'w': size[0], 'h': size[1],
+data = {'v': int(time.time()), 'az': az, 'start': min(range(len(az)), key=lambda i: abs(az[i] - A.start)), 'w': size[0], 'h': size[1],
         'plate': {'yaw0': A.yaw0, 'x0': x0, 'x1': x1, 'y0': y0, 'y1': y1}}
 open(f'{OUT}/stage-data.js', 'w').write('// Автоматски направено со tools/blender/publish_stage.py\nconst STAGE = ' + json.dumps(data) + ';\n')
 print(json.dumps(data), {d: round(sum(os.path.getsize(os.path.join(OUT, d, f)) for f in os.listdir(os.path.join(OUT, d))) / 1e6, 2) for d in ('s', 'l')},
