@@ -1,0 +1,29 @@
+{
+  "models": [
+    {"id": "modern_wooden_cabinet", "res": "4k", "use": "TV unit"},
+    {"id": "modern_coffee_table_01", "res": "4k", "use": "coffee table"},
+    {"id": "modern_arm_chair_01", "res": "4k", "use": "armchair"},
+    {"id": "potted_plant_01", "res": "2k", "use": "tall plant in the bedroom"},
+    {"id": "potted_plant_02", "res": "4k", "use": "floor plant"},
+    {"id": "potted_plant_04", "res": "2k", "use": "small plant"},
+    {"id": "ceramic_vase_01", "res": "2k", "use": "vase"},
+    {"id": "ceramic_vase_02", "res": "2k", "use": "vase"},
+    {"id": "ceramic_vase_04", "res": "2k", "use": "vase"},
+    {"id": "wooden_cutting_board", "res": "2k", "use": "kitchen worktop"},
+    {"id": "wooden_bowl_01", "res": "2k", "use": "dining table bowl"},
+    {"id": "lemon", "res": "2k", "use": "fruit"},
+    {"id": "wicker_basket_01", "res": "2k", "use": "basket"},
+    {"id": "modern_ceiling_lamp_01", "res": "2k", "use": "pendant over the table"},
+    {"id": "side_table_01", "res": "2k", "use": "hall and bedroom"}
+  ],
+  "textures": [
+    {"id": "oak_veneer_01", "res": "4k", "use": "furniture oak"},
+    {"id": "oak_veneer_05", "res": "4k", "use": "floor planks, kitchen, furniture"},
+    {"id": "rough_linen", "res": "4k", "use": "sofa, chairs, curtains"},
+    {"id": "curly_teddy_natural", "res": "2k", "use": "rug, throw"},
+    {"id": "granite_tile_03", "res": "2k", "use": "balcony tiles"}
+  ],
+  "hdris": [
+    {"id": "radkow_lake", "res": "8k", "use": "daylight and the lake view"}
+  ]
+}

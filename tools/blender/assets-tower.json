@@ -1,0 +1,17 @@
+{
+  "models": [
+    {"id": "tree_small_02", "res": "1k", "use": "trees on the quay"},
+    {"id": "island_tree_01", "res": "1k", "use": "large trees"},
+    {"id": "island_tree_02", "res": "1k", "use": "large trees"},
+    {"id": "jacaranda_tree", "res": "1k", "use": "tree belt behind the building"},
+    {"id": "searsia_lucida", "res": "1k", "use": "shrubs"},
+    {"id": "shrub_01", "res": "1k", "use": "shrubs"}
+  ],
+  "textures": [
+    {"id": "concrete_pavement_02", "res": "2k", "use": "quay paving"},
+    {"id": "precast_concrete_wall", "res": "2k", "use": "quay wall"}
+  ],
+  "hdris": [
+    {"id": "bell_park_dawn", "res": "8k", "use": "dawn light, hills and sky behind the building"}
+  ]
+}
