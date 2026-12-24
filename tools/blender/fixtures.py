@@ -379,6 +379,7 @@ def shoe_cabinet(w, d, mirror=True, seed=0):
     if mirror:
         rr = .33 if w > .8 else .27
         g = lathe('mirror', [(0, .012), (rr - .008, .012), (rr - .006, .010), (rr - .006, 0)], mirror_mat(), 0, 0, 0, 96)
+        g.data.polygons.foreach_set('use_smooth', [False] * len(g.data.polygons))        # рамно стакло: со мазно сенчење се искривува како сообраќајно огледало
         g.matrix_world = Matrix.Translation(P(0, -.001, 1.56)) @ Matrix.Rotation(math.radians(-90), 4, 'X')
         g = lathe('mirror_rim', [(rr - .006, .015), (rr, .015), (rr, 0)], F.black(), 0, 0, 0, 96)
         g.matrix_world = Matrix.Translation(P(0, 0, 1.56)) @ Matrix.Rotation(math.radians(-90), 4, 'X')
