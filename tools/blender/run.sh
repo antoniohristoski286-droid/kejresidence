@@ -13,5 +13,8 @@ case "$1" in
   render)
     T="${2%%-*}"; R="${2#*-}"; shift 2                     # A-bath = сцена A, соба bath
     exec $ONE "$B" -b "$HERE/build/$T.blend" --factory-startup --disable-autoexec --python-exit-code 1 -P "$HERE/render_room.py" -- "$@" --room "$R" ;;
+  tower)                                              # целата зграда: tower.py
+    shift
+    exec $ONE "$B" -b --factory-startup --disable-autoexec --python-exit-code 1 -P "$HERE/tower.py" -- "$@" ;;
   *) echo "run.sh build A | run.sh render A-bath flat|pano ..."; exit 1 ;;
 esac

@@ -87,6 +87,7 @@ const isTouch = () => matchMedia('(hover: none)').matches;
 const seen = {
   has: k => { try { return sessionStorage.getItem('kej:' + k) === '1'; } catch { return false; } },
   set: k => { try { sessionStorage.setItem('kej:' + k, '1'); } catch {} },
+  clear: k => { try { sessionStorage.removeItem('kej:' + k); } catch {} },
 };
 const isPhone = () => matchMedia('(max-width: 860px) and (orientation: portrait)').matches;
 const aptsOnFloor = f => APTS.filter(a => a.floor === f);
@@ -102,297 +103,6 @@ function toast(msg) {
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600);
 }
 
-/* ===================== 2. ЗГРАДА (фотографија + катови) ===================== */
-
-const NS = 'http://www.w3.org/2000/svg';
-function s(tag, attrs, parent) {
-  const e = document.createElementNS(NS, tag);
-  for (const k in attrs) e.setAttribute(k, attrs[k]);
-  if (parent) parent.appendChild(e);
-  return e;
-}
-
-// Фотографијата на зградата и каде се катовите на неа (во пиксели од сликата).
-// Ако ја смениш сликата, измери ги овие вредности одново (на пр. во Photoshop или Figma).
-const HERO = {
-  // 4K за компјутер, 2048 px за телефон (истиот услов е и кај preload во index.html). Мерките подолу се секогаш во 2048 × 1152.
-  src: matchMedia('(min-width: 860px)').matches ? 'img/building-4k.webp' : 'img/building.webp', w: 2048, h: 1152,
-  focusX: 612,                                   // центар на зградата (за тесни екрани)
-  // Регион што мора да остане видлив на телефон (цела зграда, од покрив до приземје)
-  frame: { x0: 300, y0: 120, x1: 925, y1: 1135 },
-  // Трите вертикални рабови: лев, агол, десен. Во перспектива се малку закосени,
-  // затоа имаат x горе (x0 на висина y0) и x долу (x1 на висина y1).
-  edges: [
-    { x0: 347, y0: 207, x1: 356, y1: 1048 },
-    { x0: 600, y0: 172, x1: 605, y1: 1100 },
-    { x0: 875, y0: 218, x1: 872, y1: 1045 },
-  ],
-  // Нивоа на подовите (дното на балконите), измерени на фотографијата.
-  // Секоја фасада има своја точка на исчезнување (перспектива): лева (-1200, 469), десна (2160, 466).
-  // Секое ниво е права линија од таа точка преку измерените балкони, до раб на зградата.
-  // levels[0] = подот на 1. кат, levels[11] = врвот на 11. кат. Вредности: лев раб, агол, десен раб.
-  levels: [
-    [975, 1056, 954], [911, 982, 893], [847, 908, 831], [783, 834, 770],
-    [719, 759, 708],  [653, 683, 645], [589, 608, 584], [523, 532, 520],
-    [458, 456, 458],  [394, 382, 397], [330, 307, 335], [266, 233, 274],
-  ],
-};
-const lerp = (a, b, t) => a + (b - a) * t;
-const edgeX = (i, y) => { const e = HERO.edges[i]; return lerp(e.x0, e.x1, (y - e.y0) / (e.y1 - e.y0)); };
-// Линијата под кат f (1 = најдолен) — три y-вредности: лево, агол, десно
-const floorLine = f => HERO.levels[Math.max(0, Math.min(HERO.levels.length - 1, f - 1))];
-// Контура на кат што ја следи зградата околу аголот: [горе-лево, горе-агол, горе-десно, долу-десно, долу-агол, долу-лево]
-function floorOutline(f) {
-  const b = floorLine(f), t = floorLine(f + 1);
-  return [[edgeX(0, t[0]), t[0]], [edgeX(1, t[1]), t[1]], [edgeX(2, t[2]), t[2]],
-          [edgeX(2, b[2]), b[2]], [edgeX(1, b[1]), b[1]], [edgeX(0, b[0]), b[0]]];
-}
-// Кој дел од катот е кој стан. Десната фасада е кон реката: B е на аголот (и цела лева фасада),
-// A е во средина (два реда прозорци), C е на крајот. Вредности: дел од десната фасада, меѓу редовите прозорци.
-const UNIT_SPLIT = { B: [0, .29], A: [.29, .77], C: [.77, 1] };
-function unitOutline(f, type) {
-  const [tl, tc, tr, br, bc, bl] = floorOutline(f), [a, b] = UNIT_SPLIT[type];
-  const mix = (p, q, t) => [lerp(p[0], q[0], t), lerp(p[1], q[1], t)];
-  return type === 'B'
-    ? [tl, tc, mix(tc, tr, b), mix(bc, br, b), bc, bl]
-    : [mix(tc, tr, a), mix(tc, tr, b), mix(bc, br, b), mix(bc, br, a)];
-}
-const pts = arr => arr.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
-
-function buildHero() {
-  const svg = $('#scene');
-  svg.setAttribute('viewBox', `0 0 ${HERO.w} ${HERO.h}`);
-  svg.innerHTML = `
-  <defs>
-    <!-- светло на левата и десната фасада (левата е посветла кон аголот) -->
-    <linearGradient id="fx-g-left" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#ffe3b3" stop-opacity=".10"/>
-      <stop offset="1" stop-color="#ffd596" stop-opacity=".42"/>
-    </linearGradient>
-    <linearGradient id="fx-g-right" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#ffcf8a" stop-opacity=".34"/>
-      <stop offset="1" stop-color="#ffcf8a" stop-opacity=".12"/>
-    </linearGradient>
-    <linearGradient id="fx-g-sheen" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#fff" stop-opacity="0"/>
-      <stop offset=".5" stop-color="#fff" stop-opacity=".55"/>
-      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>
-    <filter id="fx-glow" x="-10%" y="-60%" width="120%" height="220%">
-      <feGaussianBlur stdDeviation="9" result="b"/>
-      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <!-- „рефлектор“: сè се затемнува освен избраниот кат -->
-    <mask id="fx-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="${HERO.w}" height="${HERO.h}">
-      <rect width="${HERO.w}" height="${HERO.h}" fill="#fff"/>
-      <polygon id="fx-hole" fill="#000"/>
-    </mask>
-    <clipPath id="fx-clip"><polygon id="fx-clip-poly"/></clipPath>
-  </defs>`;
-
-  const kb = s('g', { class: 'kenburns' }, svg);
-  s('image', { href: HERO.src, width: HERO.w, height: HERO.h, preserveAspectRatio: 'xMidYMid slice' }, kb);
-  s('rect', { class: 'fx-dim', width: HERO.w, height: HERO.h, mask: 'url(#fx-mask)' }, kb);
-
-  const fx = s('g', { id: 'fx', class: 'fx' }, kb);
-  s('polygon', { id: 'fx-left', fill: 'url(#fx-g-left)' }, fx);
-  s('polygon', { id: 'fx-right', fill: 'url(#fx-g-right)' }, fx);
-  const sheenG = s('g', { 'clip-path': 'url(#fx-clip)' }, fx);
-  s('rect', { id: 'fx-sheen', x: HERO.edges[0].x0 - 280, y: 0, width: 240, height: HERO.h, fill: 'url(#fx-g-sheen)' }, sheenG);
-  s('polygon', { id: 'fx-outline', class: 'fx-outline', filter: 'url(#fx-glow)' }, fx);
-  s('line', { id: 'fx-corner', class: 'fx-corner' }, fx);
-  s('circle', { id: 'fx-dot', class: 'fx-dot', r: 7 }, fx);
-
-  // Невидливи полигони за секој кат (hover + клик + тастатура)
-  const hits = s('g', {}, kb);
-  for (let f = 1; f <= PROJECT.floors; f++) {
-    const poly = s('polygon', {
-      points: pts(floorOutline(f)), class: 'floor-hit', tabindex: 0, role: 'button',
-      'aria-label': `${f}. кат`, 'data-floor': f,
-    }, hits);
-    poly.addEventListener('pointerenter', mouseOnly(() => { stopAttract(); hoverFloor(f); }));
-    poly.addEventListener('pointerleave', mouseOnly(() => hoverFloor(0)));
-    poly.addEventListener('focus', () => hoverFloor(f));
-    poly.addEventListener('blur', () => hoverFloor(0));
-    poly.addEventListener('click', () => openFloor(f));
-    poly.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openFloor(f); } });
-  }
-
-  // Секој стан како дел од катот: се гледа кога е избран катот или кога е вклучено „Само слободни“
-  const units = s('g', { class: 'units-g', 'aria-hidden': 'true' }, kb);
-  for (const a of APTS) {
-    const u = s('polygon', { points: pts(unitOutline(a.floor, a.type)), class: `unit-fill ${a.status}`, 'data-unit': a.id }, units);
-    u.addEventListener('pointerenter', mouseOnly(() => { stopAttract(); hoverFloor(a.floor); }));
-    u.addEventListener('pointerleave', mouseOnly(() => hoverFloor(0)));
-    u.addEventListener('click', () => pickUnit(a));
-  }
-
-  // Листа со катови покрај зградата
-  const rail = $('#floor-rail');
-  rail.innerHTML = '<div class="rail-title">Кат</div>' + Array.from({ length: PROJECT.floors }, (_, i) => PROJECT.floors - i).map(f => {
-    const apts = aptsOnFloor(f);
-    const free = apts.filter(a => a.status === 'available').length;
-    return `<button data-floor="${f}" style="--o:${f}" class="${free ? '' : 'full'}" aria-label="${f}. кат, ${nFree(free)}">
-      <span class="n">${f}</span><span class="d">${apts.map(a => `<i class="dot ${a.status}"></i>`).join('')}</span></button>`;
-  }).join('');
-  $$('button', rail).forEach(b => {
-    const f = +b.dataset.floor;
-    b.addEventListener('pointerenter', mouseOnly(() => { stopAttract(); hoverFloor(f); }));
-    b.addEventListener('pointerleave', mouseOnly(() => hoverFloor(0)));
-    b.addEventListener('click', () => openFloor(f));
-  });
-
-  fitHero();
-
-  // Статистика
-  const avail = APTS.filter(a => a.status === 'available');
-  $('#stats').innerHTML = `
-    <div><b>${PROJECT.floors}</b><span>ката</span></div>
-    <div><b>${avail.length}</b><span>${one(avail.length) ? 'слободен стан' : 'слободни станови'}</span></div>
-    <div><b>${euro(Math.min(...avail.map(a => a.price)))}</b><span>почетна цена</span></div>`;
-}
-
-// На тесни (портрет) екрани ја сечеме сликата така што зградата останува во средина
-function fitHero() {
-  const svg = $('#scene');
-  const vw = svg.clientWidth || innerWidth, vh = svg.clientHeight || innerHeight;
-  if (!vw || !vh) return;                        // скриен прозорец: нема што да се пресмета
-  const aspect = vw / vh, imgAspect = HERO.w / HERO.h;
-  // На телефон целата зграда (HERO.frame) мора да се гледа, од покривот до приземјето
-  if (isPhone()) {
-    const F = HERO.frame, fw = F.x1 - F.x0, fh = F.y1 - F.y0;
-    let w, h;
-    if (fw / fh > aspect) { w = fw; h = w / aspect; } else { h = fh; w = h * aspect; }
-    w = Math.min(w, HERO.w); h = Math.min(h, HERO.h);
-    const x0 = Math.max(0, Math.min(HERO.w - w, (F.x0 + F.x1) / 2 - w / 2));
-    const y0 = Math.max(0, Math.min(HERO.h - h, (F.y0 + F.y1) / 2 - h / 2));
-    svg.setAttribute('viewBox', `${x0.toFixed(0)} ${y0.toFixed(0)} ${w.toFixed(0)} ${h.toFixed(0)}`);
-    return;
-  }
-  if (aspect >= imgAspect) { svg.setAttribute('viewBox', `0 0 ${HERO.w} ${HERO.h}`); return; }
-  const w = HERO.h * aspect;
-  const x0 = Math.max(0, Math.min(HERO.w - w, HERO.focusX - w / 2));
-  svg.setAttribute('viewBox', `${x0.toFixed(0)} 0 ${w.toFixed(0)} ${HERO.h}`);
-}
-
-/* ---------- ефект на избран кат ---------- */
-const fxState = { floor: 0, sel: 0, hover: 0, cur: null, raf: 0 };
-
-// Ги поставува сите делови од ефектот според контурата o (6 точки)
-function applyOutline(o) {
-  const [tl, tc, tr, br, bc, bl] = o;
-  $('#fx-left').setAttribute('points', pts([tl, tc, bc, bl]));
-  $('#fx-right').setAttribute('points', pts([tc, tr, br, bc]));
-  $('#fx-outline').setAttribute('points', pts(o));
-  $('#fx-hole').setAttribute('points', pts(o));
-  $('#fx-clip-poly').setAttribute('points', pts(o));
-  const c = $('#fx-corner');
-  c.setAttribute('x1', tc[0]); c.setAttribute('y1', tc[1]); c.setAttribute('x2', bc[0]); c.setAttribute('y2', bc[1]);
-  const d = $('#fx-dot');
-  d.setAttribute('cx', (tr[0] + br[0]) / 2); d.setAttribute('cy', (tr[1] + br[1]) / 2);
-}
-
-// Прикажи го ефектот на кат f (0 = исклучи). Помеѓу катови контурата мазно се лизга.
-function setActiveFloor(f) {
-  const svg = $('#scene'), fx = $('#fx');
-  if (f === fxState.floor) return;
-  const wasOff = !fxState.floor;
-  fxState.floor = f;
-  $$('#floor-rail button').forEach(b => b.classList.toggle('on', +b.dataset.floor === f));
-  $('#view-building').classList.toggle('hovering', !!f);
-  if (!f) { fx.classList.remove('on'); svg.classList.remove('spot'); hideTip(); return; }
-
-  const target = floorOutline(f);
-  cancelAnimationFrame(fxState.raf);
-  if (wasOff || !fxState.cur) {
-    fxState.cur = target;
-    applyOutline(target);
-    drawOutline();
-    positionTip();
-  } else {
-    const from = fxState.cur.map(p => [...p]), t0 = performance.now();
-    const step = now => {
-      const k = Math.min(1, (now - t0) / 170), e = 1 - Math.pow(1 - k, 3);
-      fxState.cur = from.map((p, i) => [lerp(p[0], target[i][0], e), lerp(p[1], target[i][1], e)]);
-      applyOutline(fxState.cur);
-      positionTip();
-      if (k < 1) fxState.raf = requestAnimationFrame(step);
-    };
-    fxState.raf = requestAnimationFrame(step);
-  }
-  if (wasOff) {
-    const sheen = $('#fx-sheen');
-    sheen.classList.remove('run'); void sheen.getBBox(); sheen.classList.add('run');
-  }
-  fx.classList.add('on'); svg.classList.add('spot');
-}
-// Линијата околу катот се „црта“ кога ефектот се појавува
-function drawOutline() {
-  const ol = $('#fx-outline');
-  const len = ol.getTotalLength();
-  ol.style.transition = 'none';
-  ol.style.strokeDasharray = len; ol.style.strokeDashoffset = len;
-  void ol.getBoundingClientRect();
-  ol.style.transition = 'stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1)';
-  ol.style.strokeDashoffset = 0;
-}
-
-function hoverFloor(f) {
-  fxState.hover = f;
-  // Кога е отворен панелот, без hover се враќаме на избраниот кат
-  setActiveFloor(f || fxState.sel);
-  if (f && f !== fxState.sel) showTip(f); else hideTip();
-}
-function selectFloor(f) {
-  fxState.sel = f;
-  setActiveFloor(f);
-  $$('.unit-fill').forEach(u => u.classList.toggle('sel', !!f && parseInt(u.dataset.unit) === f));
-  hideTip();
-}
-function pickUnit(a) {
-  if (a.status === 'sold') return toast(`Станот ${a.id} е продаден.`);
-  openApartment(a.id);
-}
-// „Само слободни“: слободните станови светнуваат на зградата и се отвораат со еден клик
-function toggleFree(btn) {
-  const on = $('#view-building').classList.toggle('free-only');
-  btn.setAttribute('aria-pressed', on);
-  stopAttract();
-  if (on) toast(isTouch() ? 'Зелено означува слободен стан. Допрете го.' : 'Зелено означува слободен стан. Кликнете на него.');
-}
-
-function showTip(f) {
-  const apts = aptsOnFloor(f);
-  const free = apts.filter(a => a.status === 'available');
-  const tip = $('#floor-tip');
-  tip.innerHTML = `
-    <div class="t-head">
-      <div class="t-num">${f}</div>
-      <div><div class="t-lbl">кат</div><div class="t-sub">${apts.length} стана · ${nFree(free.length)}</div></div>
-    </div>
-    <div class="t-units">${apts.map(a => `
-      <div class="u ${a.status}"><b>${a.id}</b><span>${a.area} m²</span><em>${STATUS[a.status].label}</em></div>`).join('')}
-    </div>
-    <div class="t-foot">${free.length ? `<span>од <b>${euro(Math.min(...free.map(a => a.price)))}</b></span>` : '<span>Распродаден</span>'}<span class="go">Кликнете за становите ${ICON.arrowR}</span></div>`;
-  tip.classList.add('show');
-  positionTip();
-}
-// Картичката се „закачува“ десно од катот (или лево ако нема место)
-function positionTip() {
-  const tip = $('#floor-tip');
-  if (!tip.classList.contains('show') || !fxState.floor) return;
-  const r = $('#fx-outline').getBoundingClientRect();
-  const d = $('#fx-dot').getBoundingClientRect();           // точка на десниот раб на катот
-  const tw = tip.offsetWidth || 264, th = tip.offsetHeight || 200;
-  let left = d.left + d.width / 2 + 34, flip = false;
-  if (left + tw > innerWidth - 12) { left = r.left - 34 - tw; flip = true; }
-  if (left < 12) { tip.classList.remove('show'); return; }   // нема место (тесен екран)
-  const top = Math.max(12 + th / 2, Math.min(innerHeight - 12 - th / 2, d.top + d.height / 2));
-  tip.classList.toggle('flip', flip);
-  tip.style.left = left + 'px'; tip.style.top = top + 'px';
-}
-function hideTip() { $('#floor-tip').classList.remove('show'); }
-
 /* ---------- страничен панел: кат / листа / за проектот ---------- */
 function floorPlanSVG(f) {
   // Шема на катот: B | A | C, ходник и лифт долу
@@ -404,13 +114,13 @@ function floorPlanSVG(f) {
   ];
   let g = `<rect x="0" y="6.3" width="30.4" height="1.6" rx=".2" fill="rgba(255,255,255,.08)"/>
            <rect x="13.5" y="8.1" width="3.4" height="1.8" rx=".2" fill="rgba(255,255,255,.12)"/>
-           <text x="15.2" y="9.25" font-size=".55" text-anchor="middle" fill="rgba(255,255,255,.5)">ЛИФТ</text>`;
+           <text x="17.4" y="9.35" font-size="1" fill="rgba(244,237,226,.76)">Лифт</text>`;
   for (const p of parts) {
     const st = STATUS[p.a.status];
     g += `<g class="unit ${p.a.status}" data-apt="${p.a.id}">
       <rect x="${p.x}" y="0" width="${p.w}" height="${p.h}" rx=".3" fill="${st.color}" fill-opacity="${p.a.status === 'sold' ? .25 : .55}" stroke="rgba(255,255,255,.3)" stroke-width=".06"/>
-      <text x="${p.x + p.w / 2}" y="${p.h / 2 - .1}" font-size="1.4" text-anchor="middle" fill="#fff">${p.a.id}</text>
-      <text x="${p.x + p.w / 2}" y="${p.h / 2 + 1.1}" font-size=".75" text-anchor="middle" fill="rgba(255,255,255,.8)">${p.a.area} m²</text>
+      <text x="${p.x + p.w / 2}" y="${p.h / 2 - .1}" font-size="1.6" text-anchor="middle" fill="#fff">${p.a.id}</text>
+      <text x="${p.x + p.w / 2}" y="${p.h / 2 + 1.35}" font-size="1.08" text-anchor="middle" fill="rgba(255,255,255,.8)">${p.a.area} m²</text>
     </g>`;
   }
   return `<svg class="floorplan" viewBox="-.3 -.3 31 10.6">${g}</svg>`;
@@ -430,7 +140,10 @@ function wireUnits(root) {
     n.addEventListener('click', () => {
       pickUnit(a);
     });
-    const hl = on => $$(`[data-apt="${id}"], .unit-fill[data-unit="${id}"]`, $('#view-building')).forEach(m => m.classList.toggle('hl', on));
+    const hl = on => {
+      $$(`[data-apt="${id}"], .unit-tag[data-unit="${id}"]`, $('#view-building')).forEach(m => m.classList.toggle('hl', on));
+      focusUnit(on ? id : null);
+    };
     n.addEventListener('pointerenter', mouseOnly(() => hl(true)));
     n.addEventListener('pointerleave', mouseOnly(() => hl(false)));
   });
@@ -455,9 +168,8 @@ function hideDrawer() {
   d.classList.remove('open');
   d.inert = true;
   $('#view-building').classList.remove('drawer-open');
-  $$('.unit-fill.hl').forEach(u => u.classList.remove('hl'));
+  $$('.unit-tag.hl').forEach(u => u.classList.remove('hl'));
   selectFloor(0);
-  frameSelectedFloor();
   if (drawerFrom && state.view === 'building') drawerFrom.focus({ preventScroll: true });
   drawerFrom = null;
 }
@@ -485,34 +197,18 @@ const closeDrawer = () => backTo(e => e.k === 'building');
   d.addEventListener('touchend', end);
   d.addEventListener('touchcancel', end);
 })();
-// На телефон листот од дното го покрива долниот дел од зградата:
-// ја поместуваме фотографијата нагоре за избраниот кат да остане видлив над листот.
-function frameSelectedFloor() {
-  const svg = $('#scene'), drawer = $('#drawer');
-  if (!isPhone() || !fxState.sel || !drawer.classList.contains('open')) {
-    svg.style.transform = ''; svg.dataset.shift = 0; return;
-  }
-  const r = $(`.floor-hit[data-floor="${fxState.sel}"]`).getBoundingClientRect();
-  const center = (r.top + r.bottom) / 2 + (+svg.dataset.shift || 0);
-  const visTop = $('.topbar').offsetHeight, visBottom = innerHeight - drawer.offsetHeight;
-  const sceneBottom = svg.getBoundingClientRect().bottom + (+svg.dataset.shift || 0); // фотографијата мора да стигне до листот
-  const shift = Math.max(0, Math.min(center - (visTop + visBottom) / 2, sceneBottom - visBottom));
-  svg.dataset.shift = shift;
-  svg.style.transform = `translateY(${-shift.toFixed(0)}px)`;
-}
 function showFloor(f) {
   stopAttract();
-  seen.set('floor');
-  selectFloor(f);
+  guide.done('floor');
   const apts = aptsOnFloor(f);
   const free = apts.filter(a => a.status === 'available').length;
   openDrawer(`
     <h2>${f}. кат</h2>
     <div class="muted">${apts.length} стана · ${nFree(free)} · поглед кон реката</div>
-    <p class="guide">${ICON.hand}<span>Изберете стан за да го видите планот во 3D и да прошетате во 360°.</span></p>
     ${floorPlanSVG(f)}
     <div class="units">${apts.map(a => unitCard(a, false)).join('')}</div>`);
-  requestAnimationFrame(frameSelectedFloor);
+  selectFloor(f);                                // по отворањето: камерата знае колку место зазема панелот
+  guide.show('unit');
 }
 function showList(filter = 'all') {
   stopAttract();
@@ -534,8 +230,8 @@ function showAbout() {
     <div class="muted">Станбена зграда покрај реката</div>
     <p class="body">Станбена зграда со ${PROJECT.floors} ката на самиот кеј, со поглед кон реката и планините.
       Секој стан има балкон, подно греење и паркинг место во подземната гаража.</p>
-    <p class="body">Ова е <b>демо</b> проект. Фотографијата на зградата е генерирана со AI, а плановите и 360° погледите
-      се направени според 3D модел на секој стан, со истите мерки и мебел (модели и текстури: Poly Haven, CC0).
+    <p class="body">Ова е <b>демо</b> проект. Зградата, плановите и 360° погледите се 3D прикази од ист модел,
+      со истите мерки и мебел. Пејзажот, моделите и текстурите се од Poly Haven (CC0).
       Кај вистински проект овде може да се постават и 360° фотографии од самите станови.</p>
     <div class="kpis">
       <div><b>${PROJECT.floors}</b><span>ката</span></div>
@@ -643,10 +339,20 @@ function renderPlan(apt, animateTo3D) {
   placePins(plan3.api);                                       // веднаш, без да се чека првиот кадар
 }
 function placePins(p) {
-  for (const { node, x, y } of plan3.pins) {
-    const s = p.project(x, y, 1.9);
-    node.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
+  // ознаките не се преклопуваат: пониската се спушта под соседната
+  const put = [];
+  for (const pin of plan3.pins) {
+    const s = p.project(pin.x, pin.y, 1.9);
+    if (!pin.w) { const b = pin.node.firstElementChild; pin.w = b.offsetWidth; pin.h = b.offsetHeight; }
+    put.push({ pin, x: s.x, y: s.y });
   }
+  put.sort((a, b) => a.y - b.y);
+  put.forEach((a, i) => {
+    for (const b of put.slice(0, i)) {
+      if (Math.abs(a.x - b.x) < (a.pin.w + b.pin.w) / 2 + 4 && a.y - b.y < (a.pin.h + b.pin.h) / 2 + 5) a.y = b.y + (a.pin.h + b.pin.h) / 2 + 5;
+    }
+    a.pin.node.style.transform = `translate(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px)`;
+  });
 }
 const press = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); };
 function setDim(dim, silent, ms = TURN_MS) {
@@ -697,8 +403,8 @@ function getViewer() {
   if (tour.viewer || tour.failed) return tour.viewer;
   tour.viewer = Pano360($('#pano-canvas'), {
     layer: $('#pano-layer'),
-    onHotspot: s => enterTour(s.id),
-    onFirstMove: () => { $('#hint').classList.add('hide'); seen.set('tour'); },
+    onHotspot: s => { guide.done('door'); enterTour(s.id); },
+    onFirstMove: () => { guide.done('look'); guide.show('door', 2600); },
     onLoading: on => $('#pano-loading').classList.toggle('show', on),
     onTurn: yaw => { const c = $('#minimap .cone'); if (c) c.style.transform = `rotate(${yaw.toFixed(1)}deg)`; },
     onError: () => { setTourMode('photo'); toast('360° погледот не се вчита. Прикажана е фотографија.'); },
@@ -1019,7 +725,7 @@ function renderMinimap(apt, roomId) {
     drag = { x: e.clientX, y: e.clientY, yaw: cam.ty, pitch: cam.tp, px: photo.tx };
     stage.classList.add('dragging');
     stage.setPointerCapture(e.pointerId);
-    $('#hint').classList.add('hide');
+    guide.done('look');
   });
   stage.addEventListener('pointermove', e => {
     if (!drag) return;
@@ -1050,7 +756,9 @@ function showView(name) {
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
   renderSteps();
-  if (name === 'building') scheduleAttract(); else stopAttract();
+  guide.hide();
+  if (HOME.stage) HOME.stage.hold(name !== 'building' && !reducedMotion() ? 'soon' : name !== 'building');
+  if (name === 'building') { HOME.unit = null; paintLights(); aim(); scheduleAttract(); } else stopAttract();
 }
 // Чекори горе: каде сте и каде можете да се вратите
 function renderSteps() {
@@ -1072,13 +780,15 @@ function showApartment(id) {
   const apt = APTS.find(a => a.id === id);
   state.apt = apt;
   hideDrawer();
+  guide.done('unit');
+  if (state.view === 'building') diveInto(apt);
   $('#view-building').classList.add('leaving');
   showView('apartment');
   renderAptCard(apt);
   $('#apt-card').scrollTop = 0;
   $('#view-apartment .back').focus({ preventScroll: true });
   requestAnimationFrame(() => renderPlan(apt, true));
-  if (!seen.has('plan')) setTimeout(showPlanCoach, 1600);
+  guide.show('plan', 1500);
   // додека се гледа планот, тивко вчитај ја првата соба за прошетката да почне веднаш
   const first = apt.layout.rooms[0].pano;
   if (first && !(navigator.connection && navigator.connection.saveData)) setTimeout(() => {
@@ -1086,29 +796,16 @@ function showApartment(id) {
     new Image().src = first.preview; new Image().src = first.src;
   }, 1500);
 }
-// Еднократно упатство над планот
-function showPlanCoach() {
-  if (state.view !== 'apartment' || seen.has('plan')) return;
-  const c = $('#plan-coach');
-  c.innerHTML = `${ICON.hand}<span>${isTouch() ? 'Допрете' : 'Кликнете'} на соба за 360° поглед</span>`;
-  c.classList.add('show');
-  const hide = () => c.classList.remove('show');
-  setTimeout(hide, 5200);
-  $('#plan-wrap').addEventListener('pointerdown', hide, { once: true });
-}
 function showRoom(roomId) {
   const apt = state.apt, fresh = state.view !== 'tour';
   const room = apt.layout.rooms.find(r => r.id === roomId);
   state.room = roomId;
-  seen.set('plan');                              // знае дека собите се отвораат
+  guide.done('plan');                            // знае дека собите се отвораат
   $('#room-name').textContent = room.name;
   if (fresh) {
     showView('tour');
     $('#view-tour .back').focus({ preventScroll: true });
-    const hint = $('#hint');
-    hint.classList.toggle('hide', seen.has('tour'));
-    clearTimeout(showRoom.t);
-    showRoom.t = setTimeout(() => { hint.classList.add('hide'); if (state.view === 'tour') seen.set('tour'); }, 6000);
+    guide.show('look');
   }
   renderMinimap(apt, roomId);
   renderRoomNav(apt, room);
@@ -1195,72 +892,11 @@ function startNav() {
   if (nav.path.length > 1) renderEntry(navTop());
 }
 
-/* ---------- Упатство при мирување ----------
-   Ако корисникот 3 секунди не прави ништо на зградата, светлото бавно поминува
-   преку катовите одоздола нагоре, застанува на кат со слободни станови и се
-   појавува балонче „Поминете со глувчето преку зградата“. Секое движење го крие,
-   а по нови 3 секунди мирување се враќа. */
-const IDLE_MS = 3000;
-const attract = { timer: 0, on: false, step: 0, runs: 0 };
-const ATTRACT_FLOORS = () => APTS.filter(a => a.status === 'available').map(a => a.floor)
-  .filter((f, i, arr) => arr.indexOf(f) === i).sort((a, b) => ((a * 7) % 11) - ((b * 7) % 11));
-const canGuide = () => state.view === 'building' && !$('#drawer').classList.contains('open')
-  && !$('dialog[open]') && !fxState.hover && document.visibilityState === 'visible';
-
-// Првите пати по 3 секунди, потоа сè поретко; откако посетителот отворил кат, само по подолго мирување
-const guideDelay = () => (seen.has('floor') ? 25000 : attract.runs >= 3 ? 20000 : IDLE_MS);
-function scheduleAttract(delay = guideDelay()) {
-  clearTimeout(attract.timer);
-  if (state.view !== 'building') return;
-  attract.timer = setTimeout(startGuide, delay);
-}
-function startGuide() {
-  if (!canGuide()) return scheduleAttract();
-  attract.on = true;
-  $('#view-building').classList.add('attract');
-  const target = ATTRACT_FLOORS()[attract.step++ % ATTRACT_FLOORS().length];
-  if (reducedMotion() || attract.runs > 0) { setActiveFloor(target); return settleGuide(target); }
-  // светлото поминува од 1. кат до избраниот, кат по кат
-  let f = 1;
-  const sweep = () => {
-    if (!attract.on) return;
-    setActiveFloor(f);
-    if (f >= target) { attract.timer = setTimeout(() => settleGuide(target), 260); return; }
-    f++;
-    attract.timer = setTimeout(sweep, 95);
-  };
-  sweep();
-}
-function settleGuide(f) {
-  if (!attract.on) return;
-  placeCoach(f);
-  // по малку време балончето и светлото се кријат, и фотографијата останува мирна до следното упатство
-  attract.timer = setTimeout(() => {
-    attract.runs++;
-    stopAttract();
-    scheduleAttract(attract.runs >= 3 ? 20000 : 9000);
-  }, 4200);
-}
-function placeCoach(f) {
-  const c = $('#coach');
-  const r = $(`.floor-hit[data-floor="${f}"]`).getBoundingClientRect();
-  c.innerHTML = `${ICON.hand}<span>${isTouch() ? 'Допрете кат за да ги видите становите' : 'Поминете преку зградата и кликнете на кат'}</span>`;
-  c.style.left = Math.max(150, Math.min(innerWidth - 150, r.left + r.width / 2)) + 'px';
-  c.style.top = Math.max(58, r.top) + 'px';                  // да не излезе над екранот
-  c.classList.remove('show'); void c.offsetWidth; c.classList.add('show');
-}
-function stopAttract() {
-  clearTimeout(attract.timer);
-  if (!attract.on) return;
-  attract.on = false;
-  $('#coach').classList.remove('show');
-  $('#view-building').classList.remove('attract');
-  setActiveFloor(fxState.hover || fxState.sel || 0);
-}
-
 /* ---------- Помош ---------- */
 function openHelp() {
   stopAttract();
+  guide.hide();
+  guide.reset();                                 // упатствата почнуваат одново
   $('#help').showModal();
 }
 
@@ -1318,9 +954,7 @@ let rT;
 addEventListener('resize', () => {
   clearTimeout(rT);
   rT = setTimeout(() => {
-    fitTour(); fitPhoto(); fitHero(); positionTip();
-    requestAnimationFrame(() => { frameSelectedFloor(); positionTip(); });
-    if (attract.on) placeCoach(fxState.floor);
+    fitTour(); fitPhoto(); aim(); placeTags();
     if (state.view === 'apartment' && state.apt) renderPlan(state.apt, false);
   }, 150);
 });

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, 'assets');
-const LIST = JSON.parse(fs.readFileSync(path.join(HERE, 'assets.json'), 'utf8'));
+const LIST = JSON.parse(fs.readFileSync(path.resolve(HERE, process.argv[2] || 'assets.json'), 'utf8'));
 
 async function save(url, file, md5) {
   if (fs.existsSync(file)) return;

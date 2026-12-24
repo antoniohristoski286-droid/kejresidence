@@ -17,12 +17,12 @@
 <meta property="og:image:height" content="1152">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1018'/%3E%3Cpath d='M10 8v16M10 16l9-8M13 13.5 20 24' stroke='%23ffe2ae' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="preload" as="image" href="img/building-4k.webp" media="(min-width: 860px)" fetchpriority="high">
-<link rel="preload" as="image" href="img/building.webp" media="not all and (min-width: 860px)" fetchpriority="high">
+<link rel="preload" as="image" href="img/stage/plate.webp" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="home.css">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -44,8 +44,11 @@
 
 <!-- ============ 1. ЗГРАДА ============ -->
 <section id="view-building" class="view active" aria-label="Зграда">
-  <svg id="scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" role="group" aria-label="Фотографија на зградата. Изберете кат."></svg>
-  <div class="shade"></div>
+  <canvas id="stage" class="stage" tabindex="0" role="img" aria-label="Зградата покрај реката. Изберете кат од списокот, или свртете ја зградата со стрелките лево и десно."></canvas>
+  <div class="shade" aria-hidden="true"></div>
+  <nav id="floor-rail" class="floor-rail" aria-label="Катови"></nav>
+  <div id="unit-tags" class="unit-tags"></div>
+  <div id="floor-tip" class="tip" role="status"></div>
 
   <header class="topbar">
     <div class="brand" aria-label="Кеј Резиденс"><span class="brand-name">KEJ</span><span class="brand-sub">RESIDENCE</span></div>
@@ -58,27 +61,13 @@
 
   <div class="hero-copy">
     <h1>Дом со поглед <br>на водата</h1>
-    <ol class="how" aria-label="Како функционира">
-      <li><i>1</i>Изберете кат</li>
-      <li><i>2</i>Изберете стан</li>
-      <li><i>3</i>Прошетајте во 360°</li>
-    </ol>
-    <div class="stats" id="stats"></div>
+    <p class="stats" id="stats"></p>
     <div class="cta-row">
-      <button class="cta" data-action="list">Погледнете ги становите <svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
-      <button class="cta ghost" data-action="free" aria-pressed="false"><i class="dot available"></i>Само слободни</button>
+      <button class="cta" data-action="list">Погледнете ги становите</button>
+      <button class="cta ghost" data-action="free" aria-pressed="false">Само слободни</button>
     </div>
   </div>
 
-  <div class="legend">
-    <span><i class="dot available"></i>Слободен</span>
-    <span><i class="dot reserved"></i>Резервиран</span>
-    <span><i class="dot sold"></i>Продаден</span>
-  </div>
-
-  <nav id="floor-rail" class="floor-rail" aria-label="Катови"></nav>
-  <div id="floor-tip" class="tip" role="status"></div>
-  <div id="coach" class="coach" aria-hidden="true"></div>
   <aside id="drawer" class="drawer" aria-label="Станови"></aside>
 </section>
 
@@ -87,7 +76,6 @@
   <button class="back" data-action="to-building"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8H3M7 4 3 8l4 4"/></svg>Зграда</button>
   <nav class="steps" aria-label="Чекори"></nav>
   <div id="plan-wrap" class="plan-wrap"></div>
-  <div id="plan-coach" class="coach light" role="status"></div>
   <div class="toggle" id="dim-toggle" role="group" aria-label="Приказ на планот">
     <button data-dim="2d" aria-pressed="false">2D</button>
     <button data-dim="3d" class="on" aria-pressed="true">3D</button>
@@ -130,7 +118,6 @@
       <button class="btn primary sm" data-action="offer">Закажете разгледување</button>
     </div>
   </div>
-  <div class="hint" id="hint"><svg class="ic hand" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10m0-1.5a1.5 1.5 0 0 1 3 0V11m0-1a1.5 1.5 0 0 1 3 0v4.5a6 6 0 0 1-6 6h-.6a6 6 0 0 1-4.9-2.6L4.2 15a1.6 1.6 0 0 1 2.5-2L9 15"/></svg><span><b>Повлечете</b> за да погледнете наоколу. Копчињата со име водат во другите соби.</span></div>
 </section>
 
 <!-- ============ ПОМОШ ============ -->
@@ -138,9 +125,9 @@
   <button class="x" data-close aria-label="Затвори"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
   <h2 id="help-title">Како функционира</h2>
   <ol class="help-steps">
-    <li><i>1</i><div><b>Изберете кат</b><span>Кликнете или допрете кат на зградата, или изберете го од листата со катови. Боите покажуваат кои станови се слободни.</span></div></li>
-    <li><i>2</i><div><b>Изберете стан</b><span>Ќе го видите планот во 3D, површината на секоја соба, цената и фотографии.</span></div></li>
-    <li><i>3</i><div><b>Прошетајте во 360°</b><span>Допрете соба на планот. Влечете за да погледнете наоколу, а копчињата со име водат во соседните соби. На телефон можете да гледате и со движење на уредот.</span></div></li>
+    <li><div><b>Изберете кат</b><span>Поминете со глувче или со прст по зградата. Светлите прозорци се слободни станови. Со влечење налево или надесно зградата се врти.</span></div></li>
+    <li><div><b>Изберете стан</b><span>Ќе ги видите планот во 3D, површината на секоја соба и цената.</span></div></li>
+    <li><div><b>Прошетајте во 360°</b><span>Изберете соба на планот. Влечете за да погледнете наоколу, а името на вратата води во соседната соба. На телефон можете да гледате и со движење на уредот.</span></div></li>
   </ol>
   <button class="btn primary" data-close data-action="list">Погледнете ги становите</button>
 </dialog>
@@ -178,6 +165,7 @@
   </div>
 </dialog>
 
+<div id="guide" class="guide" role="status"><span></span></div>
 <div id="toast" class="toast" role="status"></div>
 
 <noscript><p style="padding:24px;color:#fff">Кеј Резиденс: станови покрај реката. За интерактивниот приказ вклучете JavaScript.</p></noscript>
@@ -186,6 +174,9 @@
 <script src="img/pano/pano-data.js"></script>
 <script src="pano.js"></script>
 <script src="plan3d.js"></script>
+<script src="img/stage/stage-data.js"></script>
+<script src="stage.js"></script>
+<script src="home.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
