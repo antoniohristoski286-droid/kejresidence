@@ -5,7 +5,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 B=/Applications/Blender.app/Contents/MacOS/Blender
 mkdir -p "$HERE/build"
 ONE="/usr/bin/lockf -k $HERE/build/gpu.lock"             # еден рендер во исто време: вториот чека (два заедно паѓаат без меморија)
-case "$(ps -o command= -p $PPID)" in *lockf*gpu.lock*) ONE="" ;; esac      # веќе пуштено под истата брава: да не се чека себеси
+case "$(ps -o command= -p $PPID)" in lockf\ *gpu.lock*|/usr/bin/lockf\ *gpu.lock*) ONE="" ;; esac      # веќе пуштено под истата брава: да не се чека себеси
 case "$1" in
   build)
     node "$HERE/export-plan.mjs" "$2" > "$HERE/build/plan-$2.json"
