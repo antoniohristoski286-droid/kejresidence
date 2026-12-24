@@ -320,13 +320,9 @@ def plate(xw, yc, zc, side, axis='v', kind='switch'):
 
 # ------------------------------------------------------------------ заедничко
 
-def ceiling_details(spots, detector):
-    """Вградени рефлектори и детектор за чад на таванот."""
+def smoke_detector(x, y):
+    """Детектор за чад на таванот."""
     white = plain('ceiling_plastic', '#f1efeb', .45)
-    for x, y in spots:
-        lathe('spot_ring', [(.030, -.004), (.040, -.006), (.044, -.003), (.045, .001)], white, x, y, CEIL)
-        lathe('spot_lens', [(0, -.0005), (.031, -.0005)], K.emitter('spot_lens', 3500, 2.2), x, y, CEIL, steps=32)
-    x, y = detector
     lathe('smoke_detector', [(0, -.034), (.022, -.034), (.026, -.030), (.044, -.027), (.050, -.018), (.052, .001)], white, x, y, CEIL)
 
 
@@ -558,7 +554,7 @@ def living():
     has = lambda k: bool(item('living', k))
     kx, ky0 = one('kitchen')['x'], one('kitchen')['y']
     spots = [(kx + v, ky0 - .65) for v in (.27, 1.77, 3.27)]
-    ceiling_details([], (X0 + 1.0, Y + 3.0))
+    smoke_detector(X0 + 1.0, Y + 3.0)
 
     t = one('rug')
     F.rug(t['x'], t['y'], t['w'], t['d'])

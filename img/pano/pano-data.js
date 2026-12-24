@@ -22,7 +22,7 @@ window.PANO_DATA = {
    "doors": {
     "living": [
      81.3,
-     -22.7
+     -20
     ],
     "hall": [
      166.0,
@@ -36,7 +36,7 @@ window.PANO_DATA = {
    "doors": {
     "hall": [
      86.9,
-     -30.8
+     -20
     ]
    }
   },
@@ -46,15 +46,15 @@ window.PANO_DATA = {
    "doors": {
     "living": [
      87.0,
-     -30.0
+     -20
     ],
     "bedroom": [
      2.3,
-     -23.7
+     -20
     ],
     "bath": [
      -86.6,
-     -32.9
+     -20
     ]
    }
   }
@@ -76,7 +76,7 @@ window.PANO_DATA = {
    "doors": {
     "hall": [
      -166.6,
-     -27.0
+     -20
     ]
    }
   },
@@ -86,11 +86,11 @@ window.PANO_DATA = {
    "doors": {
     "living": [
      -90.0,
-     -32.9
+     -20
     ],
     "bath": [
      10.9,
-     -22.6
+     -20
     ]
    }
   }
@@ -112,7 +112,7 @@ window.PANO_DATA = {
    "doors": {
     "hall": [
      95.8,
-     -29.2
+     -20
     ]
    }
   },
@@ -122,7 +122,17 @@ window.PANO_DATA = {
    "doors": {
     "hall": [
      90.0,
-     -25.6
+     -20
+    ]
+   }
+  },
+  "bath": {
+   "yaw": 15,
+   "pitch": -12,
+   "doors": {
+    "hall": [
+     172.1,
+     -20
     ]
    }
   }

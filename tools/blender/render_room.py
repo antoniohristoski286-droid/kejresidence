@@ -1,7 +1,7 @@
 """Рендер на соба од build/<тип>.blend (Cycles, GPU).
 
   Blender -b build/A.blend --disable-autoexec -P render_room.py -- flat --room bath --yaw 0 --pitch -8 --fov 75 --size 960x600 --spp 64 --out x.png
-  Blender -b build/A.blend --disable-autoexec -P render_room.py -- pano --room bath --size 8192 --spp 600 --out A-living.png
+  Blender -b build/A.blend --disable-autoexec -P render_room.py -- pano --room bath --size 8192 --spp 96 --out A-bath.png
   Повеќе насоки одеднаш:  flat --yaw 0,90,180,-90
 yaw: 0 = кон прозорецот (горниот ѕид на планот), + = десно.
 """
@@ -37,8 +37,8 @@ sc = bpy.context.scene
 name = os.path.splitext(os.path.basename(bpy.data.filepath))[0] + '-' + A.room
 cx, cy = [float(v) for v in A.cam.split(',')] if A.cam else CAMERA[name]['spot']
 
-# Од собата се гледа само до соседната низ отворена врата; другото не се рендерира (помалку меморија)
-SEES = {'bath': [], 'hall': ['living', 'bedroom', 'bedroom2'], 'bedroom': ['living', 'hall'], 'bedroom2': ['hall'], 'living': ['bedroom', 'hall']}
+# Што се гледа од секоја соба низ отворените врати (и третата соба, преку ходникот); другото не се рендерира (помалку меморија)
+SEES = {'bath': [], 'hall': ['living', 'bedroom', 'bedroom2'], 'bedroom': ['living', 'hall'], 'bedroom2': ['hall', 'living'], 'living': ['bedroom', 'hall', 'bedroom2']}
 for ob in sc.objects:
     if ob.get('room') and ob['room'] != A.room and ob['room'] not in SEES[A.room]:
         ob.hide_render = True
@@ -82,6 +82,23 @@ nt = sc.world.node_tree.nodes
 for n in nt:                                          # соба со прозорец на друг ѕид: езерото да е и таму
     if n.type == 'MAPPING':
         n.inputs['Rotation'].default_value[2] += math.radians(CAMERA[name].get('sky', 0))
+if CAMERA[name].get('west'):                           # низ собата на левиот ѕид се гледа и нејзиниот прозорец: езерото и таму (±25° околу лево)
+    T, mp = sc.world.node_tree, next(n for n in nt if n.type == 'MAPPING')
+
+    def calc(op, a, b=0.0):
+        m = T.nodes.new('ShaderNodeMath')
+        m.operation = op
+        for s, v in zip(m.inputs, (a, b)):
+            if isinstance(v, (int, float)):
+                s.default_value = v
+            else:
+                T.links.new(v, s)
+        return m.outputs[0]
+    sep, rot = T.nodes.new('ShaderNodeSeparateXYZ'), T.nodes.new('ShaderNodeCombineXYZ')
+    T.links.new(mp.inputs[0].links[0].from_socket, sep.inputs[0])
+    left = calc('GREATER_THAN', calc('MULTIPLY', sep.outputs[0], -1.0), calc('MULTIPLY', calc('ABSOLUTE', sep.outputs[1]), 2.14))
+    T.links.new(calc('ADD', mp.inputs['Rotation'].default_value[2], calc('MULTIPLY', left, -math.pi / 2)), rot.inputs[2])
+    T.links.new(rot.outputs[0], mp.inputs['Rotation'])
 nt['light'].inputs[1].default_value, nt['view'].inputs[1].default_value = L['day'], L['view']
 for li in bpy.data.lights:
     if not (li.type == 'AREA' and li.cycles.is_portal):

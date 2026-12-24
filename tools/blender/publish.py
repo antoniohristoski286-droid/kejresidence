@@ -68,6 +68,8 @@ if A.photo:
 else:
     if im.width < 8192:
         raise SystemExit('За фотографија од панорамата треба 8192 px')
+    if 'photo' not in CAMERA[A.key]:
+        raise SystemExit(A.key + ': нема кадар \'photo\' во camera.py, додај го или дај --photo')
     ph = still(im, *CAMERA[A.key]['photo'])
 if im.width not in (4096, 8192):                      # WebGL1: друга ширина = црна слика во прегледувачот
     raise SystemExit(f'Панорамата мора да е широка 4096 или 8192 px, а е {im.width}')
@@ -89,13 +91,14 @@ def yaw_to(x, y):
     return round(math.degrees(math.atan2(x - cx, cy - y)), 1)
 
 
+LOWEST = -20                                         # во мал ходник вратата е блиску: копчето да не падне врз копчињата долу
 doors = {}
 for d in plan['doors']:
     if room not in (d['a'], d['b']):
         continue
     x, y = (d['c'], d['mid']) if d['o'] == 'v' else (d['mid'], d['c'])
     dist = math.hypot(x - cx, y - cy)
-    doors[d['b'] if d['a'] == room else d['a']] = [yaw_to(x, y), round(math.degrees(math.atan2(DOOR_H - EYE, dist)), 1)]
+    doors[d['b'] if d['a'] == room else d['a']] = [yaw_to(x, y), max(LOWEST, round(math.degrees(math.atan2(DOOR_H - EYE, dist)), 1))]
 
 data = {}
 if os.path.exists(DATA):

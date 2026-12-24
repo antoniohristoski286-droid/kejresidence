@@ -1,6 +1,7 @@
 """Бара површини на различни предмети што лежат во иста рамнина и се преклопуваат (z-fighting):
 тоа е причината за треперење кога моделот се врти. Пуштање:
-  Blender -b build/A-living.blend --disable-autoexec -P check_coplanar.py"""
+  Blender -b build/A.blend --factory-startup --disable-autoexec -P check_coplanar.py      (и B.blend, C.blend)
+Последниот ред COPLANAR_TOTAL мора да е 0."""
 from collections import defaultdict
 
 import bpy
