@@ -121,17 +121,21 @@ function Pano360(canvas, opts = {}) {
     });
   }
 
-  function frame() {
+  let lastT = 0;
+  function frame(now) {
     resize();
+    // исто движење на секој екран: n = колку кадри од 60 Hz поминале (1 на 60 Hz, 0.5 на 120 Hz, 2 на побавен телефон)
+    const n = lastT ? Math.min(6, Math.max(.1, (now - lastT) / 16.67)) : 1, ease = v => 1 - Math.pow(1 - v, n);
+    lastT = now;
     if (idleSpin && !gyro && spinT0) {
-      if (performance.now() - spinT0 > SPIN_MS) idleSpin = false; else cam.to.yaw += 0.025;
+      if (performance.now() - spinT0 > SPIN_MS) idleSpin = false; else cam.to.yaw += 0.025 * n;
     }
-    if (Math.abs(cam.vel) > 0.001 && !drag) { cam.to.yaw += cam.vel; cam.vel *= 0.92; }
-    const k = gyro ? 0.25 : 0.14;
+    if (Math.abs(cam.vel) > 0.001 && !drag) { cam.to.yaw += cam.vel * n; cam.vel *= Math.pow(0.92, n); }
+    const k = ease(gyro ? 0.25 : 0.14);
     cam.yaw += wrap(cam.to.yaw - cam.yaw) * k;
     cam.pitch += (cam.to.pitch - cam.pitch) * k;
-    cam.fov += (cam.to.fov - cam.fov) * 0.14;
-    cam.fade += (cam.fadeTo - cam.fade) * 0.12;
+    cam.fov += (cam.to.fov - cam.fov) * ease(0.14);
+    cam.fade += (cam.fadeTo - cam.fade) * ease(0.12);
     // цртај само кога нешто се сменило: мирен поглед не ја троши батеријата
     const key = [cam.yaw.toFixed(3), cam.pitch.toFixed(3), cam.fov.toFixed(2), cam.fade.toFixed(3), canvas.width, canvas.height].join();
     if (key !== lastKey) { lastKey = key; draw(); }
