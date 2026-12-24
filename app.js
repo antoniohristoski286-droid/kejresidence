@@ -1,10 +1,10 @@
 'use strict';
 /* =========================================================
    Кеј Резиденс — демо
-   1) ПОДАТОЦИ   – катови, станови, распореди (менувај тука)
-   2) ЗГРАДА     – SVG сцена + катови што светнуваат
+   1) ПОДАТОЦИ   – катови, цени, станови (распоредите се во data.js)
+   2) ЗГРАДА     – панел со катови и станови (сцената е во stage.js и home.js)
    3) ПЛАН       – 2D/3D план на стан (plan3d.js, WebGL)
-   4) ПРОШЕТКА   – 3D соба низ која се движиш
+   4) ПРОШЕТКА   – 360° поглед (pano.js) или фотографија од собата
    5) НАВИГАЦИЈА – премини меѓу екраните
    ========================================================= */
 
@@ -475,238 +475,22 @@ function photoTick() {
   photo.raf = requestAnimationFrame(photoTick);
 }
 
-/* ---------- 4в. CSS 3D соба (се користи кога собата нема фотографија) ---------- */
-
-const PERSP = 560;
-// [ширина, висина, длабочина] на собата во пиксели
-const DIMS = { living: [1200, 620, 900], studio: [1150, 620, 860], bedroom: [1050, 620, 820], bath: [800, 620, 660], hall: [760, 620, 820] };
-const cam = { yaw: -10, pitch: 2, ty: 0, tp: 0, raf: 0, world: null, camZ: 0 };
-
+/* ---------- 4в. Која слика се прикажува ---------- */
 function buildTour(apt, room) {
   const stage = $('#tour-stage');
   stage.innerHTML = '';
-  const fx = el('div', 'tour-fx');
-  stage.appendChild(fx);
-
-  cancelAnimationFrame(cam.raf); cam.world = null;
   cancelAnimationFrame(photo.raf); photo.layer = null;
-
-  // 360° е главниот приказ; ако нема WebGL или панорама, фотографија или 3D цртеж
+  // 360° е главниот приказ; без WebGL (или по избор) се прикажува фотографија
   const use360 = tour.mode === '360' && room.pano && build360(apt, room);
   $('#view-tour').classList.toggle('is360', !!use360);
   $('#mode-toggle').hidden = !room.pano || tour.failed;
-  if (use360) { stage.innerHTML = ''; return; }
+  if (use360) return;
   if (tour.viewer) tour.viewer.pause();
-  if (room.photo) return buildPhotoTour(apt, room, fx);
-
-  const [RW, RH, RD] = DIMS[room.scene];
-  const vp = el('div', 'tour-vp');
-  const world = el('div', 'tour-world');
-  vp.appendChild(world); fx.appendChild(vp);
-  cam.world = world; cam.vp = vp;
-  cam.camZ = PERSP - 60 - RD / 2;
-  vp.style.perspective = PERSP + 'px';
-  fitTour();
-
-  const face = (w, h, tr, cls) => {
-    const f = el('div', 'face ' + cls);
-    Object.assign(f.style, { width: w + 'px', height: h + 'px', marginLeft: -w / 2 + 'px', marginTop: -h / 2 + 'px', transform: tr });
-    world.appendChild(f);
-    return f;
-  };
-  const F = {
-    back: face(RW, RH, `translateZ(${-RD / 2}px)`, 'fc-back'),
-    left: face(RD, RH, `rotateY(90deg) translateZ(${-RW / 2}px)`, 'fc-left'),
-    right: face(RD, RH, `rotateY(-90deg) translateZ(${-RW / 2}px)`, 'fc-right'),
-    floor: face(RW, RD, `rotateX(90deg) translateZ(${-RH / 2}px)`, 'fc-floor'),
-    ceil: face(RW, RD, `rotateX(-90deg) translateZ(${-RH / 2}px)`, 'fc-ceil'),
-  };
-
-  // Декорации на ѕид: c = центар (x за задниот ѕид, z за левиот/десниот), above = висина од подот
-  const onWall = (side, c, above, w, h, cls, style) => {
-    let l;
-    if (side === 'back') l = c + RW / 2 - w / 2;
-    else if (side === 'left') l = RD / 2 - c - w / 2;
-    else l = c + RD / 2 - w / 2;
-    const d = el('div', 'deco ' + cls);
-    Object.assign(d.style, { left: l + 'px', top: (RH - above - h) + 'px', width: w + 'px', height: h + 'px' }, style || {});
-    F[side].appendChild(d);
-    return d;
-  };
-  const onFloor = (x, z, w, d, cls) => {
-    const e = el('div', 'deco ' + cls);
-    Object.assign(e.style, { left: (x + RW / 2 - w / 2) + 'px', top: (z + RD / 2 - d / 2) + 'px', width: w + 'px', height: d + 'px' });
-    F.floor.appendChild(e);
-    return e;
-  };
-  // 3D кутија на подот: центар (x, z), големина w×d, висина h, кренато за elev
-  const box = (x, z, w, d, h, color, elev = 0, cls = '') => {
-    const b = el('div', 'bx ' + cls);
-    b.style.transform = `translate3d(${x}px, ${RH / 2 - elev}px, ${z}px)`;
-    b.style.setProperty('--c', color);
-    b.innerHTML =
-      `<i class="f t" style="width:${w}px;height:${d}px;left:${-w / 2}px;top:${-d / 2}px;transform:translateY(${-h}px) rotateX(90deg)"></i>` +
-      `<i class="f fr" style="width:${w}px;height:${h}px;left:${-w / 2}px;top:${-h}px;transform:translateZ(${d / 2}px)"></i>` +
-      `<i class="f bk" style="width:${w}px;height:${h}px;left:${-w / 2}px;top:${-h}px;transform:translateZ(${-d / 2}px)"></i>` +
-      `<i class="f l" style="width:${d}px;height:${h}px;left:${-d / 2}px;top:${-h}px;transform:translateX(${-w / 2}px) rotateY(90deg)"></i>` +
-      `<i class="f r" style="width:${d}px;height:${h}px;left:${-d / 2}px;top:${-h}px;transform:translateX(${w / 2}px) rotateY(90deg)"></i>`;
-    world.appendChild(b);
-    return b;
-  };
-
-  const k = { RW, RH, RD, F, onWall, onFloor, box };
-  // Секоја сцена враќа каде има слободно место за врата
-  const doorSlots = (SCENES[room.scene] || SCENES.living)(k) || [];
-
-  // Врати кон соседните соби + лебдечки копчиња (hotspots) што секогаш се гледаат
-  const sw = Math.min(RW, cam.vpW * 1.05); // на тесни (портрет) екрани копчињата одат поблиску до центарот
-  const spots = [
-    { x: -sw * 0.27, z: -RD * 0.18 }, { x: sw * 0.27, z: -RD * 0.18 },
-    { x: 0, z: -RD * 0.32 }, { x: -sw * 0.1, z: -RD * 0.05 },
-  ];
-  neighbors(apt.layout, room.id).forEach((n, i) => {
-    if (doorSlots[i]) onWall(doorSlots[i].side, doorSlots[i].c, 0, 170, 430, 'doorway');
-    const { x, z } = spots[i % spots.length];
-    const h = el('div', 'hs');
-    h.style.transform = `translate3d(${x}px, ${RH / 2 - 330}px, ${z}px)`;
-    h.innerHTML = `<button><span class="ring"></span>${n.name}</button>`;
-    const btn = $('button', h);
-    btn.addEventListener('pointerdown', e => e.stopPropagation());
-    btn.addEventListener('click', () => enterTour(n.id));
-    world.appendChild(h);
-  });
-
-  cam.yaw = -12; cam.pitch = -2; cam.ty = 0; cam.tp = -8; // негативно = поглед малку надолу
-  cancelAnimationFrame(cam.raf);
-  tick();
+  if (!room.photo) return toast('Оваа соба сè уште нема 360° поглед.');
+  const fx = el('div', 'tour-fx');
+  stage.appendChild(fx);
+  buildPhotoTour(apt, room, fx);
 }
-
-function tick() {
-  if (!cam.world) return;
-  cam.yaw += (cam.ty - cam.yaw) * 0.07;
-  cam.pitch += (cam.tp - cam.pitch) * 0.07;
-  cam.world.style.transform =
-    `translateZ(${PERSP}px) rotateX(${cam.pitch.toFixed(3)}deg) rotateY(${cam.yaw.toFixed(3)}deg) translateZ(${-PERSP + cam.camZ}px)`;
-  cam.raf = requestAnimationFrame(tick);
-}
-function fitTour() {
-  // Висината е секогаш 700px; ширината ја следи формата на екранот (без сечење)
-  const aspect = innerWidth / innerHeight;
-  cam.vpW = Math.max(420, 700 * aspect);
-  if (!cam.vp) return;
-  Object.assign(cam.vp.style, { width: cam.vpW + 'px', marginLeft: -cam.vpW / 2 + 'px', transform: `scale(${innerHeight / 700})` });
-}
-
-// Сцени — секоја соба е составена од ѕидови, под, кутии (мебел) и декорации
-const SCENES = {
-  living({ RW, RD, onWall, onFloor, box }) {
-    onWall('back', 300, 120, 340, 360, 'win');
-    onFloor(260, -RD / 2 + 230, 560, 380, 'sunpatch');
-    onWall('back', -170, 250, 320, 180, 'tv');
-    box(-170, -RD / 2 + 40, 470, 60, 55, COL.woodL);
-    // трпезарија
-    box(300, -RD / 2 + 210, 230, 130, 8, COL.woodL, 72);
-    box(300, -RD / 2 + 210, 20, 20, 72, COL.dark);
-    for (const dx of [-150, 150]) {
-      box(300 + dx, -RD / 2 + 210, 46, 46, 6, COL.dark, 44);
-      box(300 + dx + Math.sign(dx) * 22, -RD / 2 + 210, 6, 46, 46, COL.dark, 50);
-      box(300 + dx, -RD / 2 + 210, 6, 6, 44, COL.dark);
-    }
-    box(300, -RD / 2 + 210, 2, 2, 190, COL.dark, 420);
-    box(300, -RD / 2 + 210, 70, 70, 34, '#efcf95', 388, 'round shade');
-    // дневен дел
-    // софа на средина свртена кон телевизорот
-    const sx = -170, sz = 40;
-    onFloor(sx, -110, 480, 380, 'rug');
-    box(sx, sz, 340, 120, 42, COL.sofa);
-    box(sx, sz + 52, 340, 24, 100, COL.sofa);
-    box(sx - 170, sz, 24, 124, 66, COL.sofa);
-    box(sx + 170, sz, 24, 124, 66, COL.sofa);
-    box(sx - 78, sz - 6, 150, 100, 14, '#cfc3b1', 42);
-    box(sx + 78, sz - 6, 150, 100, 14, '#cfc3b1', 42);
-    box(sx, -170, 150, 150, 6, COL.woodL, 38, 'round');
-    box(sx, -170, 18, 18, 38, COL.dark);
-    // кујна на десниот ѕид
-    box(RW / 2 - 42, -130, 84, 360, 88, COL.white);
-    box(RW / 2 - 42, -130, 86, 364, 4, '#d6cfc4', 88);
-    onWall('right', -130, 300, 360, 150, 'cabinets');
-    // растение
-    box(-RW / 2 + 70, -RD / 2 + 60, 60, 60, 60, '#d8cfc2');
-    box(-RW / 2 + 70, -RD / 2 + 60, 100, 100, 120, COL.green, 60, 'leaves');
-    return [{ side: 'left', c: -RD * 0.2 }, { side: 'left', c: RD * 0.05 }];
-  },
-
-  bedroom({ RW, RD, onWall, onFloor, box }) {
-    onWall('right', -170, 120, 300, 340, 'win');
-    onFloor(RW / 2 - 260, -170, 420, 320, 'sunpatch');
-    onWall('left', -RD / 2 + 130, 0, 260, 620, 'slats');
-    onWall('back', 0, 270, 230, 150, 'art');
-    onFloor(0, -RD / 2 + 240, 620, 420, 'rug');
-    const bz = -RD / 2 + 24 + 200;
-    box(0, -RD / 2 + 14, 430, 24, 190, COL.wood);
-    box(0, bz, 400, 400, 40, COL.woodL);
-    box(0, bz, 384, 386, 30, COL.white, 40);
-    box(0, bz + 50, 394, 290, 8, COL.sage, 70);
-    box(0, bz + 150, 398, 70, 5, '#d9c6aa', 78);
-    box(-90, -RD / 2 + 72, 160, 56, 26, COL.white, 70);
-    box(90, -RD / 2 + 72, 160, 56, 26, COL.white, 70);
-    for (const nx of [-275, 275]) {
-      box(nx, -RD / 2 + 50, 90, 70, 72, COL.wood);
-      box(nx, -RD / 2 + 50, 10, 10, 40, COL.dark, 72);
-      box(nx, -RD / 2 + 50, 60, 60, 44, '#f4e4c8', 110, 'round shade');
-    }
-    return [{ side: 'left', c: -RD * 0.03 }, { side: 'right', c: RD * 0.1 }];
-  },
-
-  bath({ RW, RD, F, onWall, onFloor, box }) {
-    for (const f of [F.back, F.left, F.right, F.floor]) f.classList.add('tiled');
-    onFloor(-RW / 2 + 140, -RD / 2 + 130, 260, 240, 'tray');
-    box(-RW / 2 + 272, -RD / 2 + 130, 6, 240, 440, COL.glass, 0, 'glass');
-    onWall('back', -RW / 2 + 140, 430, 70, 12, 'metal');
-    onWall('back', -RW / 2 + 140, 200, 6, 240, 'metal');
-    onWall('back', -RW / 2 + 60, 240, 80, 60, 'niche');
-    box(RW / 2 - 200, -RD / 2 + 45, 250, 90, 60, COL.wood, 140);
-    box(RW / 2 - 200, -RD / 2 + 45, 100, 70, 22, COL.white, 200, 'round');
-    onWall('back', RW / 2 - 200, 300, 180, 220, 'mirror');
-    onWall('back', RW / 2 - 200, 232, 10, 40, 'metal');
-    box(-RW / 2 + 70, -40, 100, 80, 40, COL.white, 22, 'round');
-    onWall('left', -40, 100, 70, 40, 'tray');
-    onWall('right', -170, 200, 120, 170, 'towel');
-    return [{ side: 'right', c: RD * 0.05 }];
-  },
-
-  hall({ RW, RD, onWall, box }) {
-    onWall('back', 0, 0, 190, 440, 'frontdoor');
-    box(-RW / 2 + 32, -170, 64, 200, 85, COL.woodL);
-    onWall('left', -170, 160, 180, 280, 'mirror tall');
-    onWall('right', -220, 330, 220, 8, 'metal');
-    onWall('right', -270, 180, 64, 150, 'coat c1');
-    onWall('right', -180, 170, 64, 160, 'coat c2');
-    return [{ side: 'left', c: RD * 0.06 }, { side: 'right', c: RD * 0.06 }, { side: 'back', c: -RW * 0.36 }, { side: 'back', c: RW * 0.36 }];
-  },
-
-  studio({ RW, RD, onWall, onFloor, box }) {
-    onWall('back', 260, 120, 360, 360, 'win');
-    onFloor(240, -RD / 2 + 240, 520, 360, 'sunpatch');
-    const bz = -RD / 2 + 24 + 190;
-    box(-330, -RD / 2 + 14, 320, 24, 170, COL.wood);
-    box(-330, bz, 300, 380, 40, COL.woodL);
-    box(-330, bz, 288, 368, 28, COL.white, 40);
-    box(-330, bz + 45, 296, 270, 8, COL.sage, 68);
-    box(-390, -RD / 2 + 70, 120, 50, 24, COL.white, 68);
-    box(-270, -RD / 2 + 70, 120, 50, 24, COL.white, 68);
-    box(-172, -RD / 2 + 210, 16, 400, 470, COL.wood, 0, 'slatbox');
-    onFloor(150, -30, 380, 280, 'rug');
-    box(150, 30, 260, 100, 40, COL.sofa);
-    box(150, 72, 260, 22, 90, COL.sofa);
-    box(150, -90, 110, 70, 6, COL.woodL, 36, 'round');
-    box(150, -90, 14, 14, 36, COL.dark);
-    box(RW / 2 - 42, -200, 84, 320, 88, COL.white);
-    box(RW / 2 - 42, -200, 86, 324, 4, '#d6cfc4', 88);
-    onWall('right', -200, 300, 320, 150, 'cabinets');
-    return [{ side: 'left', c: -RD * 0.02 }];
-  },
-};
 
 function renderMinimap(apt, roomId) {
   const L = apt.layout;
@@ -725,7 +509,7 @@ function renderMinimap(apt, roomId) {
   const stage = $('#tour-stage');
   let drag = null;
   stage.addEventListener('pointerdown', e => {
-    drag = { x: e.clientX, y: e.clientY, yaw: cam.ty, pitch: cam.tp, px: photo.tx };
+    drag = { x: e.clientX, y: e.clientY, px: photo.tx };
     stage.classList.add('dragging');
     stage.setPointerCapture(e.pointerId);
     guide.done('look');
@@ -733,9 +517,7 @@ function renderMinimap(apt, roomId) {
   stage.addEventListener('pointermove', e => {
     if (!drag) return;
     const clamp = (v, a) => Math.max(-a, Math.min(a, v));
-    if (photo.layer) { photo.tx = clamp(drag.px + (e.clientX - drag.x), photo.range); return; }
-    cam.ty = clamp(drag.yaw - (e.clientX - drag.x) * 0.1, 24);
-    cam.tp = Math.max(-18, Math.min(6, drag.pitch + (e.clientY - drag.y) * 0.06));
+    photo.tx = clamp(drag.px + (e.clientX - drag.x), photo.range);
   });
   const end = () => { drag = null; stage.classList.remove('dragging'); };
   stage.addEventListener('pointerup', end);
@@ -754,7 +536,7 @@ function showView(name) {
     n.inert = v !== name;                      // скриените екрани не примаат фокус ни допир
   }
   if (name !== 'tour') {
-    cancelAnimationFrame(cam.raf); cancelAnimationFrame(photo.raf); photo.layer = null;
+    cancelAnimationFrame(photo.raf); photo.layer = null;
     if (tour.viewer) tour.viewer.pause();
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   }
@@ -960,7 +742,7 @@ let rT;
 addEventListener('resize', () => {
   clearTimeout(rT);
   rT = setTimeout(() => {
-    fitTour(); fitPhoto(); aim(); placeTags();
+    fitPhoto(); aim(); placeTags();
     if (state.view === 'apartment' && state.apt) renderPlan(state.apt, false);
   }, 150);
 });
