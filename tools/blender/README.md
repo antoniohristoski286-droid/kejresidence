@@ -31,3 +31,11 @@ Without `--photo` the still is cut out of the panorama ('photo' in `camera.py`).
 - `depth.py` writes `img/pano/<type>-<room>-depth.png`, the distance from the camera to every point. The site uses it to walk through the doors. It needs no GPU; run it for each apartment type after every scene change: `/Applications/Blender.app/Contents/MacOS/Blender -b tools/blender/build/A.blend --factory-startup --disable-autoexec -P tools/blender/depth.py`
 - `tower.py --sun elevation,azimuth,strength` renders the building in daylight; the exact settings are at the top of `publish_stage.py`.
 - Asset list and licences: `ASSETS.md`.
+
+## Walking files
+
+After every scene change, for each apartment type (shown for A):
+
+1. `tools/blender/run.sh render A-living doors --small --size 4096 --spp 16 --noise 0.05 --out tools/blender/build/doors` renders one panorama in the middle of each door (about 2 minutes each; existing files are skipped, so delete the old ones first).
+2. `/Applications/Blender.app/Contents/MacOS/Blender -b tools/blender/build/A.blend --factory-startup --disable-autoexec -P tools/blender/export_mesh.py` writes the simplified shapes and what each panorama can see (about 1 minute, no GPU).
+3. `python3 tools/blender/bake_walk.py A` (needs numpy and Pillow) matches the brightness of the panoramas and writes `img/walk/`.

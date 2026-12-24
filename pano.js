@@ -14,10 +14,12 @@
    Одење меѓу соби: за секоја соба имаме и растојание до секоја точка (…-depth.png,
    tools/blender/depth.py). Со него панорамата станува вистински простор, па камерата
    навистина минува низ вратата, а двете соби се спојуваат во самата врата.
+   Ако е вчитан и вистинскиот облик на станот (walk.js), одењето го црта тој;
+   овој начин останува како резерва за стари уреди и бавна врска.
    ========================================================= */
 
 function Pano360(canvas, opts = {}) {
-  const gl = canvas.getContext('webgl', { antialias: false, alpha: false, preserveDrawingBuffer: false });
+  const gl = canvas.getContext('webgl', { antialias: true, alpha: false, preserveDrawingBuffer: false });
   if (!gl) return null;                       // нема WebGL: повикувачот користи обична фотографија
 
   const VS = `attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -144,7 +146,7 @@ function Pano360(canvas, opts = {}) {
   const layer = opts.layer;                  // HTML слој за копчињата (hotspots)
 
   function resize() {
-    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const dpr = Math.min(devicePixelRatio || 1, walk && walk.real && weak ? 1.25 : 2);      // послаб уред: поситна слика само додека се оди
     const w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);
@@ -185,6 +187,7 @@ function Pano360(canvas, opts = {}) {
     opts.onTurn && opts.onTurn(cam.yaw);
   }
   /* ---------- одење низ врата ---------- */
+  let weak = 0;                                                    // колку пати одењето беше бавно: 1 = помала слика, 2 = стариот начин
   let walk = null, going = false, settled = false;                 // going: сме на пат меѓу соби; settled: собата е прикажана
   let wayT = 0;
   const way = { door: null, a: 0, to: 0 };                         // патеката на подот
@@ -212,6 +215,13 @@ function Pano360(canvas, opts = {}) {
   }
   function drawWalk() {
     const w = walk;
+    if (w.real && w.B) {
+      w.n = (w.n || 0) + 1;
+      real.draw({ f: w.real.f, keys: w.real.keys, tex: [w.A.tex, w.real.tex, w.B.tex], eye: w.pos, yaw: cam.yaw * R, pitch: cam.pitch * R, tanHalf: Math.tan(cam.fov * R / 2), mix: w.mix, door: w.open, fade: cam.fade });
+      placeSpots();
+      opts.onTurn && opts.onTurn(cam.yaw);
+      return;
+    }
     gl.useProgram(mp);
     gl.activeTexture(gl.TEXTURE0);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE);
@@ -266,11 +276,16 @@ function Pano360(canvas, opts = {}) {
     cam.pitch = w.pitch0 + (-5 - w.pitch0) * k1 + (w.pitch1 + 5) * k2;
     cam.fov = w.fov0 + (w.fov - w.fov0) * k2 + 5 * Math.sin(Math.PI * x);
     w.a = 1 - sm(w.path.door - Math.min(.95, w.path.door * .85), w.path.door + .12, s);
+    const D = w.path.door, end = w.path.len - D;
+    w.mix = sm(D - Math.min(1.2, D), D + Math.min(1.2, end), s);
+    // вратата на бањата се отвора пред нас; од бањата излегуваме одблизу, па таа почнува веднаш
+    w.open = !w.tp ? 0 : D < 1.7 ? sm(0, Math.min(650, w.T2 * .36), now - w.tp) : sm(D - 1.9, D - .55, s);
     if (x >= 1) endWalk();
   }
   function endWalk() {
     const w = walk;
     walk = null;
+    if (w.real && w.n > 10 && (performance.now() - w.tp) / w.n > 26) weak++;
     cam.yaw = wrap(cam.yaw);
     Object.assign(cam.to, { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov });
     cam.vel = 0; lastKey = '';
@@ -288,6 +303,30 @@ function Pano360(canvas, opts = {}) {
     w.done(false);
   }
   function free(room) { gl.deleteTexture(room.tex); }
+
+  /* ---------- вистински облик на станот (walk.js) ---------- */
+  const real = can3d && SPIN_MS && window.Walk3D ? Walk3D(gl) : null;
+  const doorTex = new Map();                                       // слика од средината на вратата, веќе во графичката меморија
+  const nameOf = o => /(\w)-(\w+)-depth/.exec((o && o.depth) || '');
+  const doorName = (a, b) => { const A = nameOf(a), B = nameOf(b), k = A && B && real.doorKey(A[1], A[2], B[2]); return k ? `${A[1]}-${k}` : null; };
+  const slim = Math.min(screen.width, screen.height) < 700 || matchMedia('(pointer: coarse)').matches ? '-2k' : '';
+  const saving = () => !!(navigator.connection && navigator.connection.saveData);
+  function getDoor(name) {
+    if (doorTex.has(name)) return doorTex.get(name);
+    const p = (async () => {
+      const img = await decoded(await loadImg(`img/walk/${name}${slim}.webp`)), t = { tex: newTex() };
+      upload(img, t);
+      return t.tex;
+    })().catch(() => { if (doorTex.get(name) === p) doorTex.delete(name); return null; });
+    doorTex.set(name, p);
+    return p;
+  }
+  async function getReal(a, b) {
+    const name = real && weak < 2 && !saving() && doorName(a, b);
+    if (!name) return null;
+    const [, typ, from] = nameOf(a), [f, tex] = await Promise.all([real.flat(typ), getDoor(name)]);
+    return f && tex ? { f, tex, keys: [from, name.slice(2), nameOf(b)[2]] } : null;
+  }
 
   /* ---------- растојанија ---------- */
   const GW = 512, GH = 256;
@@ -514,13 +553,20 @@ function Pano360(canvas, opts = {}) {
         Object.assign(cam.to, { yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov });
         done(null);
       };
-      Promise.all([getMesh(o.depth), pick().then(i => i && decoded(i)), getMesh(w.A.depth)]).then(([mesh, img, own]) => {
+      const shape = Promise.race([getReal(w.A, o).catch(() => null), wait(w.T1 + 200).then(() => null)]);
+      Promise.all([getMesh(o.depth), pick().then(i => i && decoded(i)), getMesh(w.A.depth), shape]).then(async ([mesh, img, own, form]) => {
         if (walk !== w) { shut(img); return clearTimeout(slow), clearTimeout(late); }
         if (!mesh || !img || !own) { shut(img); return give(); }
         clearTimeout(slow); clearTimeout(late); busy(false);
+        for (const k of form ? form.keys : []) if (!real.ready(form.f, k)) {                  // по една во кадар, пред да тргнеме: без застој на првиот чекор
+          real.cube(form.f, k);
+          await new Promise(requestAnimationFrame);
+          if (walk !== w) return shut(img);
+        }
         w.A.mesh = own;
         const B = { id: o.id, tex: newTex(), mesh, spot: o.spot, depth: o.depth };
         upload(img, B);
+        w.real = form;
         w.B = B;
       });
     });
@@ -595,14 +641,33 @@ function Pano360(canvas, opts = {}) {
     settled = true;
     const near = o.near || [], keys = new Set([o.src, o.preview, o.depth, ...near.flatMap(n => [n.preview, n.depth, n.mid])]);
     keepOnly(keys);
+    if (real) {
+      const mine = new Set(near.map(n => doorName(o, n)));
+      for (const [k, p] of [...doorTex]) if (!mine.has(k)) { doorTex.delete(k); p.then(t => t && gl.deleteTexture(t)); }
+      if (nameOf(o)) real.only(nameOf(o)[1], new Set([nameOf(o)[2], ...near.map(n => (nameOf(n) || [])[2]), ...[...mine].map(k => k && k.slice(2))]));
+    }
     const token = loadToken;
     opts.onArrive && opts.onArrive(o.id);
     if (token !== loadToken) return;                           // веднаш продолжуваме во следната соба
     setTimeout(async () => {
-      for (const kind of ['depth', 'preview', 'mid']) for (const n of near) {
-        if (token !== loadToken || (kind === 'mid' && navigator.connection && navigator.connection.saveData)) return;
-        if (n[kind]) await (kind === 'depth' ? getMesh(n.depth) : getImg(n[kind]));
+      const fetchAll = async kind => {
+        for (const n of near) {
+          if (token !== loadToken || (kind === 'mid' && saving())) return;
+          if (n[kind]) await (kind === 'depth' ? getMesh(n.depth) : getImg(n[kind]));
+        }
+      };
+      await fetchAll('depth'); await fetchAll('preview');
+      // сè за одењето, по малку, за да нема застој кога ќе се допре врата
+      for (const n of near) {
+        if (token !== loadToken) return;
+        const g = await getReal(o, n);
+        for (const k of g ? g.keys : []) {
+          do await wait(60); while (walk && token === loadToken);                              // влезот од планот уште трае
+          if (token !== loadToken) return;
+          real.cube(g.f, k);
+        }
       }
+      await fetchAll('mid');
     }, 900);
   }
 
