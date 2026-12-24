@@ -366,7 +366,7 @@ body { color: var(--cream); }
   .apt-card .price { font-size: 23px; }
   .specs { margin: 14px 0; padding: 12px 0; }
   .specs b { font-size: 17px; }
-  .pin button { font-size: 12px; padding: 6px 8px 6px 10px; }
+  .pin button { font-size: 12px; padding: 8px 8px 8px 10px; }
   .roomlist li { font-size: 13.5px; min-height: 44px; }
   .apt-actions, .apt-card .apt-actions { margin: 0 -20px; padding: 18px 20px calc(14px + var(--safe-b)); background: linear-gradient(rgba(18, 22, 25, 0), #14181b 18px); }
   .tour-tools { top: 70px; right: 14px; }
@@ -396,12 +396,16 @@ body { color: var(--cream); }
   .plan-wrap, #view-apartment::before { transform: none; transition-duration: .01s; }
 }
 
-/* прст: површината за допир е поголема од копчето, изгледот останува ист */
+/* прст: поголеми копчиња. Ознаките на зградата и планот не се шират: се допираат меѓу себе */
 @media (pointer: coarse) {
   .steps button.done { min-height: 44px; min-width: 40px; }
   .toggle button, .toggle.dark button { min-height: 42px; }
   .tool { width: 42px; height: 42px; }
   .drawer button[data-filter] { min-height: 42px; }
   .topbar button { min-height: 42px; min-width: 42px; }
-  .pin button::before, .unit-tag::before { content: ''; position: absolute; inset: -8px -4px; }
+}
+
+@media (max-width: 1100px) {
+  .unit-tag.sel.reserved b::after { content: none; }           /* нема место: статусот е во списокот */
+  .unit-tag.sel.reserved { color: #f2c46d; background: rgba(24, 28, 31, .86); }
 }
