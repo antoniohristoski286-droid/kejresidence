@@ -94,5 +94,17 @@ window.PANO_DATA = {
     ]
    }
   }
+ },
+ "B": {
+  "living": {
+   "yaw": -35,
+   "pitch": -8,
+   "doors": {
+    "hall": [
+     -89.4,
+     -6.6
+    ]
+   }
+  }
  }
 };
