@@ -382,6 +382,8 @@ body { color: var(--cream); }
 @media (max-height: 520px) and (orientation: landscape) {
   .back { top: 12px; left: max(14px, env(safe-area-inset-left)); }
   .steps, #view-apartment .steps, #view-tour .steps { top: 12px; }
+  .steps > :not(.sep) span, .steps .cur span { display: inline; padding: 0; }
+  .steps > :not(.sep) { padding: 6px 7px; font-size: 13px; }
   .apt-card { top: 12px; right: 12px; bottom: 12px; width: 326px; padding: 16px 18px 0; }
   .apt-card h2 { font-size: 28px; }
   .apt-card .specs { margin: 8px 0; padding: 8px 0; }
@@ -392,4 +394,14 @@ body { color: var(--cream); }
 }
 @media (prefers-reduced-motion: reduce) {
   .plan-wrap, #view-apartment::before { transform: none; transition-duration: .01s; }
+}
+
+/* прст: површината за допир е поголема од копчето, изгледот останува ист */
+@media (pointer: coarse) {
+  .steps button.done { min-height: 44px; min-width: 40px; }
+  .toggle button, .toggle.dark button { min-height: 42px; }
+  .tool { width: 42px; height: 42px; }
+  .drawer button[data-filter] { min-height: 42px; }
+  .topbar button { min-height: 42px; min-width: 42px; }
+  .pin button::before, .unit-tag::before { content: ''; position: absolute; inset: -8px -4px; }
 }
