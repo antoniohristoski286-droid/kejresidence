@@ -1,21 +1,20 @@
-# Handoff: rendered 360° views (work in progress)
+# Handoff: Kej Residence redesign
 
-Branch: `feature/rendered-360`. Live site: https://kej-residence.vercel.app (main, not touched by this branch).
+Branch: `feature/rendered-360`. Live site: https://kej-residence.vercel.app (`main`, not touched by this branch).
 
-## Goal
-Every 360° room matches its unit exactly (sizes, doors, windows, furniture from the plan) and looks like a photo of a real apartment. The first attempt (path tracer in the browser, plain boxes) was rejected as not realistic enough. Rooms are now rendered with Blender Cycles.
+## What changed
+- **Home screen:** the photo is replaced by a Blender render of the building, made from the same plans as the apartments. Lit windows are free apartments. `stage.js` draws it, `home.js` holds the interaction and the guide, `home.css` the look.
+- **Rooms:** all 12 rooms are rendered from the plans in `data.js` (sizes, doors, windows, furniture). `plan3d.js` draws the 2D/3D plan on one canvas.
+- **Navigation:** the browser's Back button goes one step back (room, plan, floor, building). Links such as `#stan-8A` and `#stan-8A-360` open an apartment directly.
 
-## Done
-- `data.js`: shared unit data for the site and the renderer. Unit A has a new living room layout and a balcony; the bedroom wardrobe no longer blocks the door.
-- `tools/blender/`: the pipeline (see its `README.md`; assets and licences in `ASSETS.md`).
-- **One test room: unit A, living room + kitchen.** `img/pano/A-living*.webp`, `img/rooms/A-living*.webp`, `img/pano/pano-data.js`.
-- `plan3d.js`: the 2D/3D plan is one WebGL canvas with a depth buffer. It replaces about 250 CSS 3D faces that the browser sorted differently from frame to frame, which caused the flicker when switching 2D/3D.
+## How to change things
+- Prices, statuses and plans: `data.js`. After a plan change, render its rooms again (`tools/blender/README.md`) and the building (`tower.py`, `publish_stage.py`).
+- `TOWER` in `stage.js` and the numbers at the top of `tools/blender/tower.py` must match.
+- On a 16 GB Mac only one render fits in memory. `tools/blender/run.sh` already takes turns; do not start Blender next to it.
 
-## Next (after the owner approves the look)
-1. The other 11 rooms: A (bedroom, bath, hall), B and C. Bedroom and hall of unit A exist only as simple shells seen through the doors.
-2. Before unit B: its TV unit floats in the middle of the room and the wardrobe seems to block the bedroom door in the plan.
-3. Remove what is no longer used: `tools/render-panos.html`, `tools/render.js`, the old scans in `img/pano/` and `img/`.
-4. Test at desktop and phone sizes, then open the PR for review.
+## Not done
+- The form does not send anything yet (`submitInquiry` in `app.js`).
+- Not tested on a real phone: moving the phone to look around, swiping the panel closed, speed on weak phones.
 
 ## Conventions
 - Copy is in Macedonian with the formal "Ви". The brand is spelled "8-Bit Design".
