@@ -24,7 +24,7 @@ for (const [type, L] of Object.entries(LAYOUTS)) {
     // телефон: 4096 px (4 пати помалку меморија), поголем екран: полна резолуција
     const small = Math.min(screen.width, screen.height) < 600;
     r.pano = { src: `img/pano/${key}${small ? '-4k' : ''}.webp`, preview: `img/pano/${key}-preview.webp`, yaw: P.yaw, pitch: P.pitch, doors: P.doors };
-    r.photo = { src: `img/rooms/${key}.webp`, thumb: `img/rooms/${key}-1280.webp` };
+    r.photo = { src: `img/rooms/${key}.webp`, thumb: `img/rooms/${key}-480.webp` };
   }
 }
 
