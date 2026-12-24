@@ -23,7 +23,7 @@ for (const [type, L] of Object.entries(LAYOUTS)) {
     const key = `${type}-${r.id}`;
     // телефон: 4096 px (4 пати помалку меморија), поголем екран: полна резолуција
     const small = Math.min(screen.width, screen.height) < 600;
-    r.pano = { src: `img/pano/${key}${small ? '-4k' : ''}.webp`, preview: `img/pano/${key}-preview.webp`, yaw: P.yaw, pitch: P.pitch, doors: P.doors };
+    r.pano = { src: `img/pano/${key}${small ? '-4k' : ''}.webp`, preview: `img/pano/${key}-preview.webp`, mid: `img/pano/${key}-4k.webp`, depth: `img/pano/${key}-depth.png`, yaw: P.yaw, pitch: P.pitch, spot: P.spot, doors: P.doors };
     r.photo = { src: `img/rooms/${key}.webp`, thumb: `img/rooms/${key}-480.webp` };
   }
 }
@@ -280,7 +280,8 @@ const VIEW = { '2d': [0, 0], '3d': [56, -36] };
 const TURN_MS = reducedMotion() ? 0 : 750;
 const plan3 = { api: null, pins: [], rooms: [], timer: 0 };
 
-function renderPlan(apt, animateTo3D) {
+// from: од каде долетува планот ('facade' = од зградата, { room } = од 360° погледот, null = мирно)
+function renderPlan(apt, from) {
   const wrap = $('#plan-wrap'), L = apt.layout;
   const bal = L.balcony ? L.balcony.d : 0;                    // балконот е над горниот ѕид
   const cw = wrap.clientWidth || innerWidth, ch = wrap.clientHeight || innerHeight;
@@ -333,14 +334,25 @@ function renderPlan(apt, animateTo3D) {
     floors: L.rooms.map(r => ({ x: r.x, y: r.y, w: r.w, d: r.h, tiles: r.scene === 'bath', color: r.scene === 'bath' ? '#e6e2db' : '#e6cda9' })),
   }, S);
 
-  if (animateTo3D) {
-    setDim('2d', true, 0);
-    plan3.timer = setTimeout(() => setDim('3d'), 250);
+  wrap.classList.remove('flying');
+  if (from && !reducedMotion()) {
+    // ознаките се појавуваат дури кога планот ќе застане
+    const room = from.room && L.rooms.find(r => r.id === from.room), ms = room ? 900 : 1350, delay = room ? 60 : 380;
+    wrap.classList.add('flying');
+    if (room) plan3.api.pose(roomPose(room, S));
+    else { state.dim = '3d'; plan3.api.pose({ rx: 84, rz: -180, cx: L.w / 2, cy: 0, scale: from.scale || S * 1.6 }); }
+    const [rx, rz] = VIEW[state.dim];
+    plan3.api.fly({ rx, rz, ...plan3.api.base }, ms, delay);
+    setDimButtons(state.dim);
+    plan3.timer = setTimeout(() => wrap.classList.remove('flying'), ms + delay - 200);
   } else {
+    if (from) state.dim = '3d';
     setDim(state.dim, true, 0);
   }
   placePins(plan3.api);                                       // веднаш, без да се чека првиот кадар
 }
+// Поглед врз планот токму од местото и во насоката каде што ќе застане камерата во собата
+const roomPose = (room, S) => ({ rx: 74, rz: -room.pano.yaw, cx: room.pano.spot[0], cy: room.pano.spot[1], scale: S * 3.4 });
 function placePins(p) {
   // ознаките не се преклопуваат: пониската се спушта под соседната
   const put = [];
@@ -361,9 +373,11 @@ const press = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pr
 function setDim(dim, silent, ms = TURN_MS) {
   if (!silent) state.dim = dim;
   clearTimeout(plan3.timer);
+  $('#plan-wrap').classList.remove('flying');
   if (plan3.api) plan3.api.turn(...VIEW[dim], ms);
-  $$('#dim-toggle button').forEach(b => press(b, b.dataset.dim === dim));
+  setDimButtons(dim);
 }
+const setDimButtons = dim => $$('#dim-toggle button').forEach(b => press(b, b.dataset.dim === dim));
 function hlRoom(id, on) {
   $$(`#view-apartment [data-room="${id}"]`).forEach(n => n.classList.toggle('hl', on));
   if (plan3.api) plan3.api.highlight(on ? plan3.rooms.findIndex(r => r.id === id) : -1);
@@ -406,10 +420,11 @@ function getViewer() {
   if (tour.viewer || tour.failed) return tour.viewer;
   tour.viewer = Pano360($('#pano-canvas'), {
     layer: $('#pano-layer'),
-    onHotspot: s => { guide.done('door'); enterTour(s.id); },
-    onFirstMove: () => { guide.done('look'); guide.show('door', 2600); },
+    onHotspot: s => enterTour(s.id),
+    onFirstMove: () => { guide.done('look'); tourIdle(); },
     onLoading: on => $('#pano-loading').classList.toggle('show', on),
     onTurn: yaw => { const c = $('#minimap .cone'); if (c) c.style.transform = `rotate(${yaw.toFixed(1)}deg)`; },
+    onArrive: id => { const n = tour.next; tour.next = null; if (n && n !== id && state.view === 'tour') build360(state.apt, state.apt.layout.rooms.find(r => r.id === n), id); },
     onError: () => { setTourMode('photo'); toast('360° погледот не се вчита. Прикажана е фотографија.'); },
     // телефонот ја ослободил графичката меморија: направи нов приказ и врати се во истата соба
     onLost: () => { tour.viewer = null; if (state.view === 'tour') enterTour(state.room); },
@@ -417,13 +432,35 @@ function getViewer() {
   if (!tour.viewer) tour.failed = true;      // нема WebGL: остануваме на фотографии
   return tour.viewer;
 }
-function build360(apt, room) {
+// Средина на вратата меѓу две соби (план-координати) и правец на ѕидот
+function doorAt(L, a, b) {
+  const d = L.doors.find(q => (q.a === a && q.b === b) || (q.a === b && q.b === a));
+  return d && (d.o === 'v' ? [d.c, d.mid, 'v'] : [d.mid, d.c, 'h']);
+}
+// Соби низ кои се минува од a до b (без a), на пр. спална → ходник → бања
+function routeTo(L, a, b) {
+  const from = { [a]: null }, q = [a];
+  while (q.length) {
+    const c = q.shift();
+    if (c === b) { const p = []; for (let x = b; x !== a; x = from[x]) p.unshift(x); return p; }
+    for (const n of neighbors(L, c)) if (!(n.id in from)) { from[n.id] = c; q.push(n.id); }
+  }
+  return [];
+}
+function build360(apt, room, prevId, dropDelay) {
   const v = getViewer();
   if (!v) return false;
-  const nbs = neighbors(apt.layout, room.id);
+  // допир додека одиме: прво стигнуваме, па продолжуваме во последната избрана соба
+  if (prevId && v.going) { tour.next = room.id; return true; }
+  tour.next = null;
+  prevId = prevId && v.roomId;                                  // собата во која камерата навистина стои
+  const L = apt.layout, nbs = neighbors(L, room.id), byId = id => L.rooms.find(r => r.id === id);
+  const path = prevId && prevId !== room.id ? routeTo(L, prevId, room.id) : [];
+  const stops = path.map((id, i) => ({ ...byId(id).pano, id, door: doorAt(L, i ? path[i - 1] : prevId, id) }));
   v.resume();
   v.load({
-    src: room.pano.src, preview: room.pano.preview, yaw: room.pano.yaw, pitch: room.pano.pitch,
+    ...room.pano, id: room.id, door: path.length ? stops[stops.length - 1].door : null, legs: stops.slice(0, -1), near: nbs.map(n => n.pano).filter(Boolean),
+    drop: true, dropDelay,
     // копче точно на вратата кон секоја соседна соба (насоката е пресметана од планот)
     hotspots: nbs.filter(n => room.pano.doors[n.id]).map(n => {
       const [yaw, pitch] = room.pano.doors[n.id];
@@ -476,12 +513,12 @@ function photoTick() {
 }
 
 /* ---------- 4в. Која слика се прикажува ---------- */
-function buildTour(apt, room) {
+function buildTour(apt, room, prevId, dropDelay) {
   const stage = $('#tour-stage');
   stage.innerHTML = '';
   cancelAnimationFrame(photo.raf); photo.layer = null;
   // 360° е главниот приказ; без WebGL (или по избор) се прикажува фотографија
-  const use360 = tour.mode === '360' && room.pano && build360(apt, room);
+  const use360 = tour.mode === '360' && room.pano && build360(apt, room, prevId, dropDelay);
   $('#view-tour').classList.toggle('is360', !!use360);
   $('#mode-toggle').hidden = !room.pano || tour.failed;
   if (use360) return;
@@ -566,35 +603,48 @@ function showApartment(id) {
   state.apt = apt;
   hideDrawer();
   guide.done('unit');
-  if (state.view === 'building') diveInto(apt);
+  const scale = state.view === 'building' && diveInto(apt);     // пиксели на метар кога камерата стигнала до прозорците
   $('#view-building').classList.add('leaving');
+  document.body.classList.remove('dropping', 'rising');
+  document.body.classList.toggle('diving', !!scale);
   showView('apartment');
   renderAptCard(apt);
   $('#apt-card').scrollTop = 0;
   $('#view-apartment .back').focus({ preventScroll: true });
-  requestAnimationFrame(() => renderPlan(apt, true));
-  guide.show('plan', 1500);
+  requestAnimationFrame(() => renderPlan(apt, { scale }));
+  planIdle(3200);
   // додека се гледа планот, тивко вчитај ја првата соба за прошетката да почне веднаш
   const first = apt.layout.rooms[0].pano;
   if (first && !(navigator.connection && navigator.connection.saveData)) setTimeout(() => {
     if (state.apt !== apt) return;
-    new Image().src = first.preview; new Image().src = first.src;
+    new Image().src = first.preview; new Image().src = first.src; if (!reducedMotion()) new Image().src = first.depth;
   }, 1500);
 }
 function showRoom(roomId) {
   const apt = state.apt, fresh = state.view !== 'tour';
-  const room = apt.layout.rooms.find(r => r.id === roomId);
+  const room = apt.layout.rooms.find(r => r.id === roomId), prevId = !fresh && tour.apt === apt.id ? state.room : null;
+  const fly = state.view === 'apartment' && plan3.api && tour.mode === '360' && room.pano && !tour.failed && !reducedMotion();
+  if (tour.apt !== apt.id) tour.been = new Set();
+  tour.apt = apt.id; tour.been.add(roomId);
   state.room = roomId;
   guide.done('plan');                            // знае дека собите се отвораат
   $('#room-name').textContent = room.name;
   if (fresh) {
+    clearTimeout(plan3.timer);
+    if (fly) {                                    // планот се спушта кон собата, па продолжува самиот 360° поглед
+      $('#plan-wrap').classList.add('flying');
+      plan3.api.fly(roomPose(room, plan3.api.base.scale), 760);
+    }
+    document.body.classList.remove('rising');
+    document.body.classList.toggle('dropping', !!fly);
     showView('tour');
     $('#view-tour .back').focus({ preventScroll: true });
-    guide.show('look');
-  }
+    guide.show('look', fly ? 2200 : 900);
+  } else if (prevId && prevId !== roomId) { guide.done('door'); guide.hide(); }
   renderMinimap(apt, roomId);
   renderRoomNav(apt, room);
-  buildTour(apt, room);
+  buildTour(apt, room, prevId, fly ? 260 : 0);
+  tourIdle(7000);
 }
 
 /* Историја: секој чекор (кат, стан, прошетка) е запис во прелистувачот, па копчето „назад“ на
@@ -614,8 +664,11 @@ function navigate(entry, replace = false) {
 function renderEntry(e) {
   if (e.k === 'apt') {
     if (state.view === 'tour' && state.apt && state.apt.id === e.id) {
+      document.body.classList.remove('diving', 'dropping');
+      document.body.classList.toggle('rising', state.view === 'tour');
       showView('apartment');
-      renderPlan(state.apt, false);
+      renderPlan(state.apt, tour.mode === '360' && state.room && !tour.failed ? { room: state.room } : null);
+      planIdle(9000);
       $('#view-apartment .back').focus({ preventScroll: true });
     } else if (state.view !== 'apartment' || !state.apt || state.apt.id !== e.id) showApartment(e.id);
     return;
@@ -626,6 +679,7 @@ function renderEntry(e) {
   }
   if (state.view !== 'building') {
     $('#view-building').classList.remove('leaving');
+    document.body.classList.remove('diving', 'dropping', 'rising');
     showView('building');
   }
   if (e.k === 'floor') showFloor(e.f);
@@ -700,6 +754,7 @@ document.addEventListener('click', e => {
     else if (act === 'offer') openInquiry(state.apt);
     else if (act === 'help') openHelp();
     else if (act === 'free') toggleFree(a);
+    else if (act === 'mood') setMood(a.dataset.mood);
     else if (act === 'zoom-in') tour.viewer && tour.viewer.zoom(0.8);
     else if (act === 'zoom-out') tour.viewer && tour.viewer.zoom(1.25);
     else if (act === 'gyro') toggleGyro(a);
@@ -726,7 +781,8 @@ function toggleFullscreen() {
 }
 // Секое движење го крие упатството и повторно го брои мирувањето (3 секунди)
 ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(t => addEventListener(t, () => {
-  if (state.view !== 'building') return;
+  if (state.view === 'apartment') return planIdle();
+  if (state.view === 'tour') return tourIdle();
   stopAttract();
   scheduleAttract();
 }, { passive: true }));
@@ -743,7 +799,7 @@ addEventListener('resize', () => {
   clearTimeout(rT);
   rT = setTimeout(() => {
     fitPhoto(); aim(); placeTags();
-    if (state.view === 'apartment' && state.apt) renderPlan(state.apt, false);
+    if (state.view === 'apartment' && state.apt) renderPlan(state.apt, null);
   }, 150);
 });
 

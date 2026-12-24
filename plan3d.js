@@ -11,6 +11,8 @@
      const p = Plan3D(canvas, { onFrame });      // null ако нема WebGL
      p.setScene({ boxes, floors, cx, cy, shadow }, scale);
      p.turn(rx, rz, ms);                          // ms = 0: веднаш
+     p.pose({ rx, rz, cx, cy, scale });           // веднаш застани така (почеток на лет)
+     p.fly({ ... }, ms, delay);                   // лет до таква положба; turn() секогаш враќа на целиот план
      p.project(x, y, z) → { x, y }                // CSS пиксели, за ознаките
      p.pick(px, py) → { x, y }                    // точка на подот под покажувачот
    Мерките се во метри, исто како во data.js.
@@ -57,7 +59,8 @@ function Plan3D(canvas, opts = {}) {
     }`;
   let prog, buf, u, solid = 0, clear = 0, data = null, lost = false;
   const st = { rx: 0, rz: 0, scale: 40, cx: 0, cy: 0, shadow: [0, 0, 1, 1], hl: -1, amt: 0, amtTo: 0 };
-  let raf = 0, anim = null;
+  let raf = 0, anim = null, base = null;
+  const KEYS = ['rx', 'rz', 'cx', 'cy'];
 
   function init() {
     gl.getExtension('OES_standard_derivatives');
@@ -126,7 +129,8 @@ function Plan3D(canvas, opts = {}) {
     data = new Float32Array([...B.slice(0, nShadow), ...A, ...B.slice(nShadow)]);
     solid = nShadow / 9 + A.length / 9;
     clear = B.length / 9 - nShadow / 9;
-    Object.assign(st, { scale, cx: scene.cx, cy: scene.cy, hl: -1, amt: 0, amtTo: 0 });
+    base = { scale, cx: scene.cx, cy: scene.cy };
+    Object.assign(st, base, { hl: -1, amt: 0, amtTo: 0 });
     upload();
     invalidate();
   }
@@ -165,9 +169,9 @@ function Plan3D(canvas, opts = {}) {
     raf = 0;
     let more = false;
     if (anim) {
-      const t = Math.min(1, (now - anim.t0) / anim.ms), k = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      st.rx = anim.rx0 + (anim.rx - anim.rx0) * k;
-      st.rz = anim.rz0 + (anim.rz - anim.rz0) * k;
+      const t = Math.max(0, Math.min(1, (now - anim.t0) / anim.ms)), k = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      for (const q of KEYS) st[q] = anim.a[q] + (anim.b[q] - anim.a[q]) * k;
+      st.scale = anim.a.scale * Math.pow(anim.b.scale / anim.a.scale, k);        // рамномерно зумирање
       if (t < 1) more = true; else anim = null;
     }
     if (Math.abs(st.amtTo - st.amt) > 0.01) { st.amt += (st.amtTo - st.amt) * 0.2; more = true; } else st.amt = st.amtTo;
@@ -177,8 +181,12 @@ function Plan3D(canvas, opts = {}) {
   function invalidate() { if (!raf) raf = requestAnimationFrame(tick); }
 
   function turn(rx, rz, ms = 0) {
-    if (ms <= 0) { anim = null; st.rx = rx; st.rz = rz; }
-    else anim = { t0: performance.now(), ms, rx, rz, rx0: st.rx, rz0: st.rz };
+    fly({ rx, rz, ...base }, ms);
+  }
+  function pose(p) { anim = null; Object.assign(st, p); invalidate(); }
+  function fly(p, ms, delay = 0) {
+    if (ms <= 0) return pose(p);
+    anim = { t0: performance.now() + delay, ms, a: { ...st }, b: { ...st, ...p } };
     invalidate();
   }
   function project(x, y, z = 0) {
@@ -196,7 +204,7 @@ function Plan3D(canvas, opts = {}) {
   canvas.addEventListener('webglcontextrestored', () => { lost = false; if (init()) { upload(); invalidate(); } });
 
   const api = {
-    setScene, turn, project, pick, redraw: invalidate,
+    setScene, turn, pose, fly, project, get base() { return base; }, pick, redraw: invalidate,
     highlight(i) { if (i >= 0) st.hl = i; st.amtTo = i >= 0 ? 1 : 0; invalidate(); },
   };
   return api;

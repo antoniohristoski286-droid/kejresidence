@@ -17,7 +17,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1018'/%3E%3Cpath d='M10 8v16M10 16l9-8M13 13.5 20 24' stroke='%23ffe2ae' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
-<link rel="preload" as="image" href="img/stage/plate.webp?v=1798080815" fetchpriority="high">
+<link rel="preload" as="image" href="img/stage/plate.webp?v=1798101195" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -40,7 +40,7 @@
 }
 </script>
 </head>
-<body>
+<body data-mood="sunset">
 
 <!-- ============ 1. ЗГРАДА ============ -->
 <section id="view-building" class="view active" aria-label="Зграда">
@@ -58,6 +58,11 @@
       <button class="icon-btn" data-action="help" aria-label="Како функционира"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M6.3 6.2a1.8 1.8 0 1 1 2.6 1.6c-.6.3-.9.7-.9 1.3v.4M8 11.6v.1"/></svg></button>
     </nav>
   </header>
+  <div class="moods" data-on="sunset" role="group" aria-label="Доба од денот">
+    <button data-action="mood" data-mood="day" aria-pressed="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></svg><span>Ден</span></button>
+    <button data-action="mood" data-mood="sunset" aria-pressed="true"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.8 11.4h12.4M4.2 13.8h7.6M4.9 11.4a3.1 3.1 0 0 1 6.2 0M8 3.6v1.8M3.3 6.6l1.2 1.1M12.7 6.6l-1.2 1.1"/></svg><span>Зајдисонце</span></button>
+    <button data-action="mood" data-mood="night" aria-pressed="false"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z"/></svg><span>Ноќ</span></button>
+  </div>
 
   <div class="hero-copy">
     <h1>Дом со поглед <br>на водата</h1>
@@ -125,9 +130,9 @@
   <button class="x" data-close aria-label="Затвори"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
   <h2 id="help-title">Како функционира</h2>
   <ol class="help-steps">
-    <li><div><b>Изберете кат</b><span>Поминете со глувче или со прст по зградата. Светлите прозорци се слободни станови. Со влечење налево или надесно зградата се врти.</span></div></li>
+    <li><div><b>Изберете кат</b><span>Поминете со глувче или со прст по зградата. Светлите прозорци се слободни станови. Со влечење налево или надесно зградата се врти, а горе избирате ден, зајдисонце или ноќ.</span></div></li>
     <li><div><b>Изберете стан</b><span>Ќе ги видите планот во 3D, површината на секоја соба и цената.</span></div></li>
-    <li><div><b>Прошетајте во 360°</b><span>Изберете соба на планот. Влечете за да погледнете наоколу, а името на вратата води во соседната соба. На телефон можете да гледате и со движење на уредот.</span></div></li>
+    <li><div><b>Прошетајте во 360°</b><span>Изберете соба на планот. Влечете за да погледнете наоколу, а со избор на врата одите во соседната соба. На телефон можете да гледате и со движење на уредот.</span></div></li>
   </ol>
   <button class="btn primary" data-close data-action="list">Погледнете ги становите</button>
 </dialog>
@@ -165,7 +170,7 @@
   </div>
 </dialog>
 
-<div id="guide" class="guide" role="status"><span></span></div>
+<div id="guide" class="guide" role="status"><i class="glyph" aria-hidden="true"></i><span></span></div>
 <div id="toast" class="toast" role="status"></div>
 
 <noscript><p style="padding:24px;color:#fff">Кеј Резиденс: станови покрај реката. За интерактивниот приказ вклучете JavaScript.</p></noscript>

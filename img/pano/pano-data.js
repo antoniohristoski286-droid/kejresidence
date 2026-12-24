@@ -5,6 +5,10 @@ window.PANO_DATA = {
   "living": {
    "yaw": 42,
    "pitch": -8,
+   "spot": [
+    6.35,
+    3.35
+   ],
    "doors": {
     "bedroom": [
      -56.6,
@@ -19,6 +23,10 @@ window.PANO_DATA = {
   "bedroom": {
    "yaw": -62,
    "pitch": -12,
+   "spot": [
+    2.7,
+    2.0
+   ],
    "doors": {
     "living": [
      81.3,
@@ -33,6 +41,10 @@ window.PANO_DATA = {
   "bath": {
    "yaw": -60,
    "pitch": -10,
+   "spot": [
+    1.28,
+    4.85
+   ],
    "doors": {
     "hall": [
      86.9,
@@ -43,6 +55,10 @@ window.PANO_DATA = {
   "hall": {
    "yaw": 65,
    "pitch": -8,
+   "spot": [
+    3.05,
+    4.85
+   ],
    "doors": {
     "living": [
      87.0,
@@ -63,6 +79,10 @@ window.PANO_DATA = {
   "living": {
    "yaw": -15,
    "pitch": -8,
+   "spot": [
+    3.3,
+    3.3
+   ],
    "doors": {
     "hall": [
      100.8,
@@ -73,6 +93,10 @@ window.PANO_DATA = {
   "bath": {
    "yaw": -45,
    "pitch": -10,
+   "spot": [
+    6.75,
+    1.35
+   ],
    "doors": {
     "hall": [
      -166.6,
@@ -83,6 +107,10 @@ window.PANO_DATA = {
   "hall": {
    "yaw": -75,
    "pitch": -8,
+   "spot": [
+    6.25,
+    3.7
+   ],
    "doors": {
     "living": [
      -90.0,
@@ -99,6 +127,10 @@ window.PANO_DATA = {
   "living": {
    "yaw": -35,
    "pitch": -8,
+   "spot": [
+    9.75,
+    4.05
+   ],
    "doors": {
     "hall": [
      -89.4,
@@ -109,6 +141,10 @@ window.PANO_DATA = {
   "bedroom": {
    "yaw": -55,
    "pitch": -12,
+   "spot": [
+    2.42,
+    2.5
+   ],
    "doors": {
     "hall": [
      95.8,
@@ -119,6 +155,10 @@ window.PANO_DATA = {
   "bedroom2": {
    "yaw": -90,
    "pitch": -12,
+   "spot": [
+    2.25,
+    4.6
+   ],
    "doors": {
     "hall": [
      90.0,
@@ -129,6 +169,10 @@ window.PANO_DATA = {
   "bath": {
    "yaw": 15,
    "pitch": -12,
+   "spot": [
+    4.1,
+    1.28
+   ],
    "doors": {
     "hall": [
      172.1,
@@ -139,6 +183,10 @@ window.PANO_DATA = {
   "hall": {
    "yaw": 50,
    "pitch": -8,
+   "spot": [
+    4.25,
+    4.0
+   ],
    "doors": {
     "living": [
      90.0,

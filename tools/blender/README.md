@@ -28,4 +28,6 @@ Without `--photo` the still is cut out of the panorama ('photo' in `camera.py`).
 - `render_room.py` flat views or the 360 panorama. Yaw 0 = the window wall (top of the plan), + = right, same as `pano.js`.
 - `check_coplanar.py` lists faces of different objects that lie on the same plane and overlap; these flicker or show speckles. Run it after every scene change, the total must be 0.
 - `publish.py` writes the WebP files and `img/pano/pano-data.js` (door directions computed from the plan).
+- `depth.py` writes `img/pano/<type>-<room>-depth.png`, the distance from the camera to every point. The site uses it to walk through the doors. It needs no GPU; run it for each apartment type after every scene change: `/Applications/Blender.app/Contents/MacOS/Blender -b tools/blender/build/A.blend --factory-startup --disable-autoexec -P tools/blender/depth.py`
+- `tower.py --sun elevation,azimuth,strength` renders the building in daylight; the exact settings are at the top of `publish_stage.py`.
 - Asset list and licences: `ASSETS.md`.

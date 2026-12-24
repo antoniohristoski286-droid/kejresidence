@@ -38,7 +38,32 @@ body { color: var(--cream); }
     linear-gradient(to bottom, rgba(9, 13, 17, .26), transparent 13%);
 }
 .drawer-open .shade { opacity: .55; }
-#view-building.leaving { transform: none; }
+/* влез во стан: камерата стигнува до прозорците, па низ нив се појавува планот */
+.diving #view-building.leaving { opacity: 1; visibility: visible; transform: none; transition: opacity 0s 1s, visibility 0s 1s; }
+.leaving > :not(.stage) { opacity: 0 !important; transition: opacity .22s !important; }
+.diving #view-apartment.active { transform: none; transition: opacity .5s ease-in-out .4s, visibility 0s; }
+.diving #view-apartment.active .plan-wrap { opacity: 1; transform: none; transition: none; }
+.diving #view-apartment.active > :not(.plan-wrap) { animation: settle .6s var(--ease-out) .95s both; }
+.diving #view-apartment.active .apt-card { animation-name: settleCard; }
+@keyframes settle { from { opacity: 0; } }
+@keyframes settleCard { from { opacity: 0; transform: translate(var(--from, 40px 0)); } }
+.plan-wrap .pin { transition: opacity .35s ease-out; }
+.plan-wrap.flying .pin { opacity: 0; transition-duration: .12s; }
+.plan-wrap.flying, .plan-wrap.flying * { pointer-events: none; }
+/* план → 360°: планот се спушта кон собата додека таа се појавува */
+.dropping #view-apartment:not(.active) { opacity: 1; visibility: visible; transform: none; transition: opacity 0s .8s, visibility 0s .8s; }
+.dropping #view-apartment:not(.active) > :not(.plan-wrap) { opacity: 0; transition: opacity .22s; }
+/* 360° → план: планот е веќе тука под погледот што исчезнува, за зградата да не се види меѓу нив */
+.rising #view-apartment.active { opacity: 1; transform: none; transition: none; }
+.rising #view-tour:not(.active) > :not(.pano-wrap):not(.tour-stage) { opacity: 0; transition: opacity .12s; }
+.rising #view-apartment.active > :not(.plan-wrap) { animation: settle .4s ease-out .2s both; }
+.rising #view-tour:not(.active) { transform: none; transition: opacity .42s ease-in-out, visibility 0s .42s; }
+/* додека лета, планот се губи меко кон рабовите наместо да биде исечен */
+.plan-wrap.flying canvas {
+  -webkit-mask: linear-gradient(90deg, transparent, #000 9% 91%, transparent), linear-gradient(transparent, #000 12% 88%, transparent); -webkit-mask-composite: source-in;
+  mask: linear-gradient(90deg, transparent, #000 9% 91%, transparent), linear-gradient(transparent, #000 12% 88%, transparent); mask-composite: intersect;
+}
+.dropping #view-tour.active { transform: none; transition: opacity .42s ease-in-out .32s, visibility 0s; }
 
 /* првото појавување: сцена, па светла, па текст */
 .topbar, .hero-copy > *, .floor-rail { transition: opacity .7s ease-out, transform .9s var(--ease-out); }
@@ -65,6 +90,33 @@ body { color: var(--cream); }
 .nav button:hover { background: rgba(255, 246, 230, .1); }
 .nav button:active { background: rgba(255, 246, 230, .16); }
 .nav .icon-btn { width: 38px; padding: 0; display: grid; place-items: center; font-size: 17px; }
+
+/* ---------- ден, зајдисонце, ноќ ---------- */
+.moods {
+  position: absolute; z-index: 21; top: 22px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: repeat(3, 1fr); padding: 4px; border-radius: 14px;
+  background: var(--surface); box-shadow: var(--lift-1); backdrop-filter: blur(20px) saturate(1.2); -webkit-backdrop-filter: blur(20px) saturate(1.2);
+}
+.moods::before {                                       /* плочката што се лизга под избраното */
+  content: ''; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 3); border-radius: 10px; background: #f8f1e6;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .35); transition: transform .5s var(--ease-out);
+}
+.moods[data-on="sunset"]::before { transform: translateX(100%); }
+.moods[data-on="night"]::before { transform: translateX(200%); }
+.moods.busy::before { animation: breathe .9s ease-in-out infinite alternate; }
+@keyframes breathe { to { opacity: .55; } }
+.moods button { position: relative; display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 14px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: rgba(244, 237, 226, .82); transition: color .3s; }
+.moods button:hover { color: var(--cream); }
+.moods button[aria-pressed="true"] { color: var(--ink); }
+.moods .ic { font-size: 16px; }
+.no-stage .moods { display: none; }
+.moods:has([hidden]) { display: none; }
+#view-building:not(.lit) .moods { opacity: 0; }
+.lit .moods { transition: opacity .7s ease-out .9s; }
+/* дење небото е светло: потемни горниот раб и зад насловот */
+.shade::after { content: ''; position: absolute; inset: 0; opacity: 0; transition: opacity 1.4s; background: linear-gradient(to bottom, rgba(10, 30, 56, .34), transparent 15%), radial-gradient(76% 70% at 100% 86%, rgba(8, 18, 26, .62), rgba(8, 18, 26, .3) 50%, transparent 80%); }
+[data-mood="day"] .shade::after { opacity: 1; }
+[data-mood="day"] .floor-rail button { text-shadow: 0 0 3px rgba(9, 20, 34, .9), 0 0 9px rgba(9, 20, 34, .75); }
+[data-mood="day"] .floor-rail span { opacity: 1; }
 
 /* ---------- катови: броеви на работ од зградата ---------- */
 .floor-rail { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
@@ -178,10 +230,22 @@ body { color: var(--cream); }
 .kpis span { display: block; font-size: 13px; opacity: .8; }
 
 /* ---------- водич ---------- */
+/* мал знак што го покажува самото движење: лизгање, влечење или допир */
+.glyph { position: relative; flex: none; width: 24px; height: 22px; }
+.glyph::before { content: ''; position: absolute; inset: 0; margin: auto; border-radius: 4px; background: linear-gradient(90deg, transparent, rgba(243, 220, 180, .5), transparent); width: 24px; height: 2px; }
+.glyph::after { content: ''; position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px; border-radius: 50%; background: var(--glow); box-shadow: 0 0 10px rgba(243, 220, 180, .7); animation: swipeX 1.9s cubic-bezier(.45, 0, .2, 1) infinite; }
+.guide[data-key="floor"] .glyph::before { width: 2px; height: 22px; background: linear-gradient(transparent, rgba(243, 220, 180, .5), transparent); }
+.guide[data-key="floor"] .glyph::after { animation-name: swipeY; }
+.guide:is([data-key="unit"], [data-key="plan"], [data-key="door"]) .glyph::before { width: 20px; height: 20px; border-radius: 50%; background: none; border: 1.5px solid var(--glow); animation: ripple 1.9s ease-out infinite; }
+.guide:is([data-key="unit"], [data-key="plan"], [data-key="door"]) .glyph::after { animation-name: press; }
+@keyframes swipeX { 0%, 100% { transform: translateX(-8px); } 50% { transform: translateX(8px); } }
+@keyframes swipeY { 0%, 100% { transform: translateY(6px); } 50% { transform: translateY(-6px); } }
+@keyframes press { 0%, 45%, 100% { transform: none; } 20% { transform: scale(.72); } }
+@keyframes ripple { 0%, 18% { transform: scale(.4); opacity: 0; } 24% { opacity: .9; } 80%, 100% { transform: scale(1.15); opacity: 0; } }
 .guide {
   position: fixed; left: 50%; bottom: calc(26px + var(--safe-b)); z-index: 60; pointer-events: none; width: max-content; max-width: calc(100% - 32px);
   padding: 11px 17px 12px; border-radius: 12px; font-size: 14px; font-weight: 600; line-height: 1.35; text-align: center;
-  color: var(--cream); background: rgba(17, 20, 23, .9); box-shadow: var(--lift-1);
+  color: var(--cream); background: rgba(17, 20, 23, .9); box-shadow: var(--lift-1); display: flex; align-items: center; gap: 11px;
   opacity: 0; transform: translate(-50%, 8px); transition: opacity .3s, transform .4s var(--ease-out);
 }
 .guide.show { opacity: 1; transform: translate(-50%, 0); }
@@ -200,6 +264,11 @@ body { color: var(--cream); }
   .brand-sub { display: block; margin-top: 4px; padding: 0; border: 0; font-size: 11px; letter-spacing: .1em; }
   .nav button { min-height: 40px; padding: 0 12px; }
   .nav .icon-btn { width: 40px; }
+  .moods { top: 72px; left: auto; right: 14px; transform: none; padding: 3px; }
+  .moods::before { top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / 3); }
+  .moods button { min-height: 44px; min-width: 46px; padding: 0 12px; }
+  .moods button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .drawer-open .moods { opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
   .hero-copy { left: 18px; right: 18px; bottom: calc(18px + var(--safe-b)); width: auto; max-width: none; }
   .hero-copy h1 { font-size: clamp(33px, 10vw, 58px); margin-bottom: 10px; }
   .hero-copy h1 br { display: none; }
@@ -234,6 +303,9 @@ body { color: var(--cream); }
 /* ---------- телефон хоризонтално ---------- */
 @media (max-height: 520px) and (orientation: landscape) {
   .topbar { padding: 12px max(20px, env(safe-area-inset-right)) 0 max(20px, env(safe-area-inset-left)); }
+  .moods { top: 70px; left: auto; right: max(20px, env(safe-area-inset-right)); transform: none; }
+  .moods button { min-height: 44px; min-width: 46px; padding: 0 12px; }
+  .moods button span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .hero-copy { right: max(24px, env(safe-area-inset-right)); bottom: 22px; max-width: 46vw; }
   .hero-copy h1 { font-size: 38px; margin-bottom: 10px; }
   .stats { font-size: 13px; margin-bottom: 14px; }
@@ -264,6 +336,8 @@ body { color: var(--cream); }
   transform: scale(1.12); transition: transform 1.4s var(--ease-out);
 }
 #view-apartment.active::before { transform: none; }
+[data-mood="day"] #view-apartment::before { filter: brightness(1.9) saturate(.9) hue-rotate(-8deg); }
+[data-mood="night"] #view-apartment::before { filter: brightness(.42) saturate(.7); }
 #view-apartment::after {                              /* светлото паѓа врз моделот */
   content: ''; position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(ellipse 46% 52% at calc((100% - 400px) / 2) 50%, rgba(255, 226, 178, .2), transparent 72%);
@@ -337,6 +411,10 @@ body { color: var(--cream); }
 #view-apartment :focus-visible { outline-color: var(--gold); }
 
 /* 360° */
+.pano-layer { transition: opacity .3s; }
+.pano-layer.walking { opacity: 0; transition-duration: .14s; }
+.pano-layer.walking button { pointer-events: none; }
+.pano-spot.next button, .room-nav button.next { box-shadow: 0 0 0 2px var(--gold), 0 12px 24px -8px rgba(0, 0, 0, .6); }
 .tour-bottom { left: 20px; right: 20px; bottom: calc(20px + var(--safe-b)); }
 .minimap { border-radius: 14px; box-shadow: var(--lift-1); }
 .tour-tools { top: 20px; right: 20px; }
@@ -360,7 +438,7 @@ body { color: var(--cream); }
   .toggle { top: 70px; bottom: auto; }
   .toggle button { min-height: 36px; padding: 0 16px; }
   .plan-wrap { top: 116px; }
-  .apt-card { top: auto; left: 0; right: 0; bottom: 0; width: auto; padding: 24px 20px 0; border-radius: 22px 22px 0 0; background: rgba(18, 22, 25, .93); }
+  .apt-card { --from: 0 70px; top: auto; left: 0; right: 0; bottom: 0; width: auto; padding: 24px 20px 0; border-radius: 22px 22px 0 0; background: rgba(18, 22, 25, .93); }
   .apt-card h2 { font-size: 33px; }
   .apt-card .price { font-size: 23px; }
   .specs { margin: 14px 0; padding: 12px 0; }
@@ -407,4 +485,9 @@ body { color: var(--cream); }
 @media (max-width: 1100px) {
   .unit-tag.sel.reserved b::after { content: none; }           /* нема место: статусот е во списокот */
   .unit-tag.sel.reserved { color: #f2c46d; background: rgba(24, 28, 31, .86); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glyph::before, .glyph::after, .moods.busy::before { animation: none !important; }
+  .moods::before, .shade::after { transition-duration: .01s; }
 }

@@ -104,7 +104,7 @@ if os.path.exists(DATA):
     m = re.search(r'window\.PANO_DATA = (\{.*\});', open(DATA, encoding='utf8').read(), re.S)
     data = json.loads(m.group(1)) if m else {}
 yaw, pitch = CAMERA[A.key].get('start', (0, -4))
-data.setdefault(typ, {})[room] = {'yaw': yaw, 'pitch': pitch, 'doors': doors}
+data.setdefault(typ, {})[room] = {'yaw': yaw, 'pitch': pitch, 'spot': [cx, cy], 'doors': doors}
 with open(DATA, 'w', encoding='utf8') as f:
     f.write(HEAD + 'window.PANO_DATA = ' + json.dumps(data, indent=1) + ';\n')
 print(json.dumps(data[typ][room]))

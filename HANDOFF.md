@@ -5,6 +5,8 @@ Branch: `feature/rendered-360`. Live site: https://kej-residence.vercel.app (`ma
 ## What changed
 - **Home screen:** the photo is replaced by a Blender render of the building, made from the same plans as the apartments. Lit windows are free apartments. `stage.js` draws it, `home.js` holds the interaction and the guide, `home.css` the look.
 - **Rooms:** all 12 rooms are rendered from the plans in `data.js` (sizes, doors, windows, furniture). `plan3d.js` draws the 2D/3D plan on one canvas.
+- **Day, sunset, night:** `setMood` in `home.js`. Day is its own render, night is the sunset render darkened in the shader. The 360° rooms stay in daylight.
+- **Walking between rooms:** `pano.js` turns each panorama into real space with the `-depth.png` files and moves the camera through the door. After a plan change run `tools/blender/depth.py` too.
 - **Navigation:** the browser's Back button goes one step back (room, plan, floor, building). Links such as `#stan-8A` and `#stan-8A-360` open an apartment directly.
 
 ## How to change things

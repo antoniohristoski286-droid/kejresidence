@@ -8,7 +8,8 @@
    Сите ознаки (број на кат, стан) се закачени за вистинската точка на зградата.
    ========================================================= */
 
-const HOME = { stage: null, hover: 0, sel: 0, free: false, shot: null, azTo: 0, px: 0, py: 0, intro: true, ready: false };
+const HOME = { stage: null, hover: 0, sel: 0, free: false, shot: null, azTo: 0, px: 0, py: 0, intro: true, ready: false,
+  mood: 'sunset', moodTo: 0, dayTo: 0, lampTo: 1, ring: null, tipFloor: 0 };
 const TYPES = ['B', 'A', 'C'];
 // средина на балконот на секој стан (план-координати): таму стои ознаката
 const TAG_X = { B: 8.5, A: 19, C: 24.7 };
@@ -38,7 +39,7 @@ function homeShot() {
   if (isPhone()) {
     const copy = $('.hero-copy').offsetHeight;
     document.documentElement.style.setProperty('--copy-h', copy + 'px');
-    return shotFor(WHOLE, { l: 54, r: W - 20, t: 76, b: H - copy - 84 });
+    return shotFor(WHOLE, { l: 54, r: W - 20, t: 118, b: H - copy - 84 });
   }
   if (H <= 520) return keepInFrame(shotFor(WHOLE, { l: 60, r: W * .46, t: 14, b: H - 18 }));
   return keepInFrame(shotFor(WHOLE, { l: 96, r: W * .56, t: 88, b: H - 78 }));
@@ -52,7 +53,8 @@ function floorShot(f) {
 }
 function unitShot(a) {
   const [x0, x1] = TOWER.units[a.type], z = floorZ(a.floor);
-  return shotFor({ x0, x1, d: 1, z0: z, z1: z + TOWER.fh }, { l: innerWidth * .1, r: innerWidth * .9, t: innerHeight * .15, b: innerHeight * .85 });
+  const e = $('#plan-wrap'), w = { left: e.offsetLeft, top: e.offsetTop, right: e.offsetLeft + e.offsetWidth, bottom: e.offsetTop + e.offsetHeight, height: e.offsetHeight }, p = e.offsetWidth * .1;      // станот застанува точно таму каде што ќе се појави планот
+  return shotFor({ x0, x1, d: 1, z0: z, z1: z + TOWER.fh }, { l: w.left + p, r: w.right - p, t: w.top + w.height * .2, b: w.bottom - w.height * .2 });
 }
 function aim() {
   if (!HOME.stage) return;
@@ -61,15 +63,15 @@ function aim() {
 }
 
 // Секој кадар: камерата меко стигнува до целта. Враќа true ако нешто се сменило.
-function homeTick(V, dt) {
+function homeTick(V, dt, now) {
   const T = HOME.shot;
   if (!T) return false;
   const k = 1 - Math.exp(-dt / (HOME.intro ? 620 : HOME.turning ? 70 : 210));
   let moved = false;
-  const go = (key, to, eps) => {
+  const go = (key, to, eps, kk = k) => {
     const d = to - V[key];
     if (Math.abs(d) < eps) { if (d) { V[key] = to; moved = true; } return; }
-    V[key] += d * k; moved = true;
+    V[key] += d * kk; moved = true;
   };
   go('az', HOME.azTo, .004);
   go('span', T.span, 1e-5);
@@ -79,8 +81,47 @@ function homeTick(V, dt) {
   go('bx', HOME.px * .32, .001);
   go('by', HOME.py * .16, .001);
   go('dim', HOME.sel ? 1 : HOME.hover ? .62 : HOME.free ? .55 : 0, .003);
-  go('lamp', HOME.lampTo, .003);
+  const km = reducedMotion() ? 1 : 1 - Math.exp(-dt / 480);   // денот и ноќта доаѓаат полека
+  go('lamp', HOME.lampTo, .003, km);
+  go('day', HOME.dayTo, .004, km);
+  go('mood', HOME.moodTo, .004, km);
+  if (ringTick(V, now)) moved = true;
   return moved;
+}
+
+/* ---------- златна линија околу кат ----------
+   Тргнува од десниот ѕид, минува по фасадата и оди зад зградата. На избраниот кат останува слабо. */
+const ringOn = (floor, stay) => { if (HOME.stage && !reducedMotion()) { HOME.ring = { floor, stay, t0: performance.now(), end: 0 }; HOME.stage.touch(); } };
+const ringOff = () => { if (HOME.ring && !HOME.ring.end) HOME.ring.end = performance.now(); };
+function ringTick(V, now) {
+  const r = HOME.ring;
+  if (!r) { if (!V.ring[2]) return false; V.ring[2] = 0; return true; }
+  const t = Math.min(1, Math.max(0, now - r.t0) / 2900), e = t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  if (t >= 1 && !r.stay && !r.end) r.end = now + 900;
+  const out = r.end ? Math.max(0, 1 - Math.max(0, now - r.end) / 600) : 1;
+  const next = [r.floor - 1, e * 78, out * (r.stay ? 1 - .45 * t : 1), 1];
+  const same = next.every((v, i) => Math.abs(v - V.ring[i]) < 1e-4);
+  V.ring = next;
+  if (!out) HOME.ring = null;
+  return !same;
+}
+
+/* ---------- ден, зајдисонце, ноќ ---------- */
+const MOODS = { day: { day: 1, mood: 0, lamp: .22 }, sunset: { day: 0, mood: 0, lamp: 1 }, night: { day: 0, mood: 1, lamp: 1.2 } };
+async function setMood(name) {
+  if (!HOME.stage || HOME.mood === name) return;
+  const m = MOODS[name], root = $('.moods');
+  const mark = on => { HOME.mood = root.dataset.on = on; $$('button', root).forEach(b => b.setAttribute('aria-pressed', b.dataset.mood === on)); };
+  mark(name);
+  root.classList.add('busy');
+  const ok = await HOME.stage.ready(m.day ? 'day' : 'env').catch(() => false);
+  if (HOME.mood !== name) return;                 // во меѓувреме е избрано друго
+  root.classList.remove('busy');
+  if (!ok) { mark(document.body.dataset.mood); return toast('Приказот не се вчита. Обидете се повторно.'); }
+  document.body.dataset.mood = name;
+  Object.assign(HOME, { dayTo: m.day, moodTo: m.mood, lampTo: m.lamp });
+  HOME.stage.touch();
+  setTimeout(() => { if (HOME.mood === name && HOME.stage) HOME.stage.preload(); }, 2600);
 }
 
 /* ---------- светла ---------- */
@@ -111,8 +152,9 @@ function placeTags() {
     t.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
   }
   const tip = $('#floor-tip');
-  if (tip.classList.contains('show') && HOME.hover) {
-    const z = floorZ(HOME.hover) + TOWER.fh / 2, r = st.project(-.4, isPhone() ? 0 : TOWER.depth * .5, z), l = st.project(TOWER.w, 0, z);
+  const tf = HOME.hover || HOME.tipFloor;
+  if (tip.classList.contains('show') && tf) {
+    const z = floorZ(tf) + TOWER.fh / 2, r = st.project(-.4, isPhone() ? 0 : TOWER.depth * .5, z), l = st.project(TOWER.w, 0, z);
     const w = tip.offsetWidth, edge = !HOME.sel && !isPhone() ? $('.hero-copy').getBoundingClientRect().left : W, room = r.x + 28 + w < edge - 10;
     // телефон: над прстот, да не го покрива; компјутер: веднаш до катот
     const x = room ? r.x + 24 : Math.max(10, Math.min(W - w - 10, (l.x + r.x) / 2 - w / 2));
@@ -142,6 +184,7 @@ function hoverFloor(f) {
   placeTags();
 }
 function selectFloor(f) {
+  if (f && f !== HOME.sel) ringOn(f, true); else if (!f && HOME.sel) ringOff();
   HOME.sel = f; HOME.hover = 0; HOME.unit = null;
   $$('#floor-rail button').forEach(b => b.classList.toggle('on', +b.dataset.floor === f));
   $$('.unit-tag').forEach(t => t.classList.toggle('sel', +t.dataset.floor === f));
@@ -165,10 +208,13 @@ function toggleFree(btn) {
 }
 // Влез во станот: камерата тргнува кон неговите прозорци додека се отвора планот
 function diveInto(a) {
-  if (!HOME.stage || reducedMotion()) return;
+  if (!HOME.stage || reducedMotion()) return 0;
   HOME.unit = a.id;
   HOME.shot = unitShot(a);
+  ringOff();
   paintLights();
+  HOME.stage.light(a.floor, a.type, 1.9);          // светлото од станот нè пречекува
+  return HOME.stage.canvas.clientHeight / 2 / HOME.shot.span / (TOWER.cam.d - TOWER.cy);
 }
 
 /* ---------- прст и глувче ---------- */
@@ -270,7 +316,6 @@ function startStage() {
   if (typeof STAGE === 'undefined') return stageFailed();
   const cv = $('#stage'), small = Math.min(innerWidth, innerHeight) < 600;
   HOME.azTo = STAGE.az[STAGE.start];
-  HOME.lampTo = 1;
   HOME.stage = Stage(cv, {
     base: 'img/stage/', manifest: STAGE, keep: small ? 5 : 11, large: !small, maxDpr: small ? 2 : 1.75, waves: !reducedMotion(),
     onTick: homeTick,
@@ -283,7 +328,8 @@ function startStage() {
   setupStageInput(cv);
   const V = HOME.stage.V, T = HOME.sel ? floorShot(HOME.sel) : homeShot();
   HOME.shot = T;
-  Object.assign(V, T, { lamp: 1, az: HOME.azTo });
+  Object.assign(V, T, { lamp: HOME.lampTo, day: HOME.dayTo, mood: HOME.moodTo, az: HOME.azTo });
+  $('.moods [data-mood="day"]').hidden = !HOME.stage.hasDay;
   if (reducedMotion() || HOME.intro === false) HOME.intro = false;
   else { V.span = T.span * 1.16; V.y = T.y + .012; }          // почнува подалеку и полека се приближува
   placeTags();
@@ -312,7 +358,7 @@ const GUIDE = {
   unit: () => 'Светлите прозорци се слободни станови',
   plan: () => `${isTouch() ? 'Допрете' : 'Кликнете'} соба за да влезете во неа`,
   look: () => 'Повлечете за да погледнете наоколу',
-  door: () => 'Името на вратата води во следната соба',
+  door: () => `${isTouch() ? 'Допрете' : 'Кликнете'} на вратата за следната соба`,
 };
 const guide = {
   cur: null, timer: 0, tries: {},
@@ -325,7 +371,7 @@ const guide = {
       this.cur = key; this.tries[key] = (this.tries[key] || 0) + 1;
       const g = $('#guide');
       g.dataset.key = key;
-      g.firstElementChild.textContent = GUIDE[key]();
+      g.lastElementChild.textContent = GUIDE[key]();
       g.classList.add('show');
       this.timer = setTimeout(() => { this.hide(); if (key === 'floor') scheduleAttract(14000); }, 7000);
     }, delay);
@@ -335,32 +381,75 @@ const guide = {
   reset() { this.tries = {}; Object.keys(GUIDE).forEach(k => seen.clear('g-' + k)); },
 };
 
-/* Кога никој ништо не прави: светлото еднаш поминува по катовите, со истата ознака што ја гледате под прстот */
-const attract = { timer: 0, on: false };
+/* Кога никој ништо не прави: златна линија го обиколува еден кат со слободни станови и кажува што има на него.
+   Секој пат друг кат. Штом ќе се помрдне глувчето или прстот, исчезнува. */
+const attract = { timer: 0, on: false, i: 0, floors: [] };
 const canGuide = () => state.view === 'building' && !$('#drawer').classList.contains('open')
   && !$('dialog[open]') && !HOME.hover && !HOME.turning && HOME.ready && HOME.stage && document.visibilityState === 'visible';
-function scheduleAttract(delay = seen.has('g-floor') ? 30000 : 1400) {
+function scheduleAttract(delay = seen.has('g-floor') ? 9000 : 2200) {
   clearTimeout(attract.timer);
   if (state.view === 'building') attract.timer = setTimeout(startAttract, delay);
 }
 function startAttract() {
   if (!canGuide()) return scheduleAttract(4000);
-  if (seen.has('g-floor') || (guide.tries.floor || 0) >= 2) return;
-  guide.show('floor', 0);
+  if (!attract.floors.length) attract.floors = [3, 8, 5, 10, 2, 7, 4, 9, 6, 1, 11].filter(f => aptsOnFloor(f).some(a => a.status === 'available'));
+  if ((guide.tries.floor || 0) < 2) guide.show('floor', 0);
   if (reducedMotion()) return;
+  const f = attract.floors[attract.i++ % attract.floors.length];
   attract.on = true;
-  const stops = [2, 3, 4, 5, 6, 7, 8];
-  const step = i => {
+  ringOn(f);
+  attract.timer = setTimeout(() => {               // ознаката доаѓа кога линијата ќе ја помине фасадата
     if (!attract.on) return;
-    if (i >= stops.length) { attract.timer = setTimeout(stopAttract, 1700); return; }
-    hoverFloor(stops[i]);
-    attract.timer = setTimeout(() => step(i + 1), 190 + i * 14);
-  };
-  step(0);
+    HOME.tipFloor = f;
+    showTip(f); placeTags();
+    $$('#floor-rail button').forEach(b => b.classList.toggle('on', +b.dataset.floor === f));
+    attract.timer = setTimeout(() => { stopAttract(); scheduleAttract(5200); }, 2900);
+  }, 1500);
 }
 function stopAttract() {
   clearTimeout(attract.timer);
   if (!attract.on) return;
   attract.on = false;
-  hoverFloor(0);
+  ringOff();
+  if (HOME.tipFloor && !HOME.hover) { hideTip(); $$('#floor-rail button').forEach(b => b.classList.remove('on')); }
+  HOME.tipFloor = 0;
+}
+
+/* План: ако некое време нема движење, собите една по една се осветлуваат, со упатството */
+const hint = { timer: 0, pulse: [] };
+function hintStop() {
+  clearTimeout(hint.timer);
+  if (hint.pulse.length) plan3.rooms.forEach(r => hlRoom(r.id, false));
+  hint.pulse.forEach(clearTimeout); hint.pulse = [];
+}
+function planIdle(delay = 6000) {
+  hintStop();
+  hint.timer = setTimeout(() => {
+    if (state.view !== 'apartment' || $('dialog[open]') || seen.has('g-plan')) return;
+    guide.show('plan', 0);
+    if (reducedMotion()) return;
+    const at = (ms, id, on) => hint.pulse.push(setTimeout(() => { if (state.view === 'apartment') hlRoom(id, on); }, ms));
+    plan3.rooms.forEach((r, i) => { at(i * 560, r.id, true); at(i * 560 + 500, r.id, false); });
+    hint.pulse.push(setTimeout(() => { hint.pulse = []; }, plan3.rooms.length * 560));
+  }, delay);
+}
+/* 360°: патека на подот до собата што уште не е видена */
+function tourIdle(delay = 5000) {
+  hintStop();
+  if (tour.viewer) tour.viewer.showWay(null);
+  hint.timer = setTimeout(() => {
+    const v = tour.viewer;
+    if (state.view !== 'tour' || !v || tour.mode !== '360' || $('dialog[open]')) return;
+    if (v.walking) return tourIdle();
+    if (!seen.has('g-look') && (guide.tries.look || 0) < 2) { guide.show('look', 0); return tourIdle(9000); }
+    // од вратите што уште не се отворени, онаа што е најблиску до погледот
+    const L = state.apt.layout, D = L.rooms.find(r => r.id === state.room).pano.doors || {};
+    const off = n => (D[n.id] ? Math.abs(((D[n.id][0] - v.yaw + 540) % 360 + 360) % 360 - 180) : 180);
+    const next = neighbors(L, state.room).filter(n => !tour.been.has(n.id)).sort((a, b) => off(a) - off(b))[0];
+    if (!next) return;
+    v.showWay(doorAt(L, state.room, next.id));
+    guide.show('door', 400);
+    $$('.pano-spot, #room-nav button').forEach(n => n.classList.toggle('next', (n.dataset.id || n.dataset.go) === next.id));
+    hint.timer = setTimeout(() => v.showWay(null), 11000);        // не троши батерија ако телефонот е оставен
+  }, delay);
 }

@@ -6,6 +6,8 @@
      1. небо и ридови  – панорама, на бесконечно растојание
      2. зграда, кеј, река – рендери од повеќе агли (tools/blender/tower.py)
      3. светла во становите – посебен рендер, се пали стан по стан
+   Ден = посебен рендер на сонце; зајдисонце = основниот рендер; ноќ = истиот, затемнет, со ѕвезди.
+   Златната линија околу кат (ring) се црта врз самата зграда, па ја следи и во одразот.
    Меѓу два рендерирани агли сликата се пресметува: за секој пиксел знаеме каде
    ја погодува зградата, па ја читаме истата точка од двата соседни рендери.
 
@@ -33,9 +35,10 @@ function Stage(canvas, opts) {
   precision highp float;
   uniform vec2 res, mid;            // пиксели; средина на кадарот (наклон)
   uniform float span;               // половина висина на кадарот (наклон)
-  uniform float az, azA, azB, mixT, time, mood, lampK, dim, waveK;
+  uniform float az, azA, azB, mixT, time, mood, dayK, lampK, dim, waveK;
+  uniform vec4 ring;                // кат (почеток од 0), поминат пат во метри, јачина, јачина на главата
   uniform vec2 bgShift;
-  uniform sampler2D envA, envB, lampA, lampB, plate, cells;
+  uniform sampler2D envA, envB, lampA, lampB, dayA, dayB, plate, cells;
   uniform vec4 plateR;              // yaw0, yaw1, pitch0, pitch1 (степени)
   uniform float yaw0;
   const float D = ${C.d.toFixed(1)}, CZ = ${C.z.toFixed(1)}, TH = ${(C.halfW / C.d).toFixed(6)};
@@ -58,6 +61,10 @@ function Stage(canvas, opts) {
     return pow(clamp(y, 0., 1.), vec3(1. / 2.2));
   }
   float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+
+  float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+    return mix(mix(hash(i), hash(i + vec2(1., 0.)), f.x), mix(hash(i + vec2(0., 1.)), hash(i + vec2(1.)), f.x), f.y); }
+  float fbm(vec2 p) { return noise(p) * .5 + noise(p * 2.1 + 3.7) * .27 + noise(p * 4.3 + 9.1) * .15 + noise(p * 8.9) * .08; }
 
   void main() {
     vec2 px = (gl_FragCoord.xy - .5 * res) / (.5 * res.y);
@@ -100,7 +107,10 @@ function Stage(canvas, opts) {
     }
 
     vec2 ua = toFrame(P, azA), ub = toFrame(P, azB);
-    vec4 e = mix(texture2D(envA, ua), texture2D(envB, ub), mixT);
+    vec4 e = vec4(0.), dy = vec4(0.);
+    if (dayK < 1.) e = mix(texture2D(envA, ua), texture2D(envB, ub), mixT);
+    if (dayK > 0.) dy = mix(texture2D(dayA, ua), texture2D(dayB, ub), mixT);
+    float ea = mix(e.a, dy.a, dayK);
     vec3 la = mix(lin(texture2D(lampA, ua).rgb), lin(texture2D(lampB, ub).rgb), mixT);
 
     // кој стан е овде: ред во табелата cells = кат, колона = B, A, C
@@ -113,19 +123,44 @@ function Stage(canvas, opts) {
     float on = mix(1., cell.r * 2., inside), ff = fract((py - Z1) / FH);
     float hi = cell.g * inside * smoothstep(0., .022, ff) * smoothstep(1., .978, ff);   // мек раб горе и долу
 
-    vec3 day = vec3(1.12, 1.08, 1.02), eve = vec3(.20, .27, .40);
-    vec3 tint = mix(day, eve, mood);
+    vec3 face = mix(lin(e.rgb) * mix(vec3(1.12, 1.08, 1.02), vec3(.13, .19, .33), mood), lin(dy.rgb) * (1.85 + .5 * isW) + vec3(.018, .040, .062) * isW, dayK);
     // небо на самрак: топло на хоризонтот, сино нагоре; ридовите остануваат зелени
     float up = smoothstep(9., 27., pit), isSky = smoothstep(.16, .42, dot(bg, vec3(.33)));
     vec3 skyC = mix(vec3(1.02, .74, .52), vec3(.36, .50, .74), up);
-    vec3 skyT = mix(vec3(.92, .98, .90), skyC, isSky) * mix(1.12, .42, mood);
+    vec3 back = bg * mix(vec3(.92, .98, .90), skyC, isSky) * 1.12;
+    if (mood > 0.) {                                  // ноќ: темно сино небо, ѕвезди, слаб сјај над ридовите
+      vec2 g = vec2(yaw, pit) * 2.6, id = floor(g);
+      float st = step(.955, hash(id + 7.)), tw = .65 + .35 * sin(time * (.6 + hash(id) * 1.4) + hash(id + 2.) * 6.3);
+      float star = st * tw * hash(id + 5.) * smoothstep(.16, .0, length(fract(g) - .5 - (vec2(hash(id + 1.), hash(id + 3.)) - .5) * .5)) * smoothstep(9., 17., pit);
+      vec3 nsky = mix(vec3(.040, .062, .110), vec3(.007, .013, .034), smoothstep(5., 27., pit)) + star * vec3(.75, .82, 1.);
+      back = mix(back, mix(bg * vec3(.050, .075, .125), nsky, isSky), mood);
+    }
+    if (dayK > 0.) {                                  // ден: сино небо со лесни облаци што полека пловат
+      vec2 cq = vec2(yaw * .055 + time * .0035, pit * .15);
+      float cl = smoothstep(.50, .86, fbm(cq + fbm(cq * 1.7) * .55)) * smoothstep(4., 13., pit) * .72;
+      vec3 dsky = mix(mix(vec3(.55, .74, .92), vec3(.115, .285, .64), smoothstep(4., 30., pit)), vec3(1.02), cl);
+      float lum = dot(bg, vec3(.33)), dayS = smoothstep(.075, .17, lum);               // тесен раб, без светол обрач околу ридовите
+      vec3 hill = bg * min(1., .062 / max(lum, .001)) * vec3(3.7, 3.7, 2.3);
+      back = mix(back, mix(hill, dsky, dayS), dayK);
+    }
     float shade = 1. - dim * (1. - hi) * .55;
-    vec3 col3 = mix(bg * skyT, lin(e.rgb) * tint, e.a) * shade;
+    vec3 col3 = mix(back, face, ea) * shade;
     col3 += la * lampK * on * (1. - dim * (1. - hi) * .8);
     // избраниот стан: малку повеќе светлина на фасадата, без рамки и боја
-    col3 += lin(e.rgb) * e.a * hi * mix(.10, .34, mood) * vec3(1.15, 1., .82);
+    col3 += (face * .16 + vec3(.012, .009, .005) * mood) * ea * hi * vec3(1.15, 1., .82);
+    // златна линија што го обиколува катот: десен ѕид, фасада, лев ѕид, па зад зградата
+    if (ring.z > 0.) {
+      float dw = ZF - P.z, per = 2. * (2. * HX + ${T.depth.toFixed(1)});
+      float s2 = side > .5 ? ${T.depth.toFixed(1)} - dw : side < -.5 ? ${T.depth.toFixed(1)} + 2. * HX + dw : ${T.depth.toFixed(1)} + clamp(uw, 0., 2. * HX);
+      float behind = ring.y - s2, zb = Z1 + ring.x * FH, mpp = span * D / (.5 * res.y);
+      float dl = min(abs(py - zb), abs(py - zb - FH)), lw = max(.05, mpp * .8);
+      float drawn = smoothstep(0., .5, behind), head = drawn * exp(-max(behind, 0.) * .16) * ring.w;
+      float body = max(abs(side), step(-.2, uw) * step(uw, 2. * HX + .2)) * step(ZB, P.z + .01);
+      float core = smoothstep(lw + mpp, lw, dl), halo = exp(-dl * 2.6) * .16, wash = step(zb, py) * step(py, zb + FH) * .035;
+      col3 += vec3(1.25, .80, .34) * ring.z * body * drawn * ((core * .55 + halo + wash) + head * (core * 1.7 + halo * 2.2));
+    }
     // магла кај хоризонтот и потемни агли
-    col3 = mix(col3, vec3(.50, .46, .43) * mix(1., .4, mood), (1. - e.a) * .16 * exp(-abs(pit) * .22));
+    col3 = mix(col3, mix(mix(vec3(.50, .46, .43), vec3(.030, .044, .075), mood), vec3(.72, .82, .90), dayK), (1. - ea) * .16 * exp(-abs(pit) * .22));
     vec2 vg = gl_FragCoord.xy / res - .5;
     col3 *= 1. - dot(vg, vg) * .5;
     vec3 o = film(col3 * 1.12);
@@ -148,7 +183,7 @@ function Stage(canvas, opts) {
   gl.bindAttribLocation(prog, 0, 'p');
   gl.vertexAttribPointer(gl.getAttribLocation(prog, 'p'), 2, gl.FLOAT, false, 0, 0);
   const U = new Proxy({}, { get: (o, k) => (k in o ? o[k] : (o[k] = gl.getUniformLocation(prog, k))) });
-  ['envA', 'envB', 'lampA', 'lampB', 'plate', 'cells'].forEach((n, i) => gl.uniform1i(U[n], i));
+  ['envA', 'envB', 'lampA', 'lampB', 'plate', 'cells', 'dayA', 'dayB'].forEach((n, i) => gl.uniform1i(U[n], i));
   gl.uniform4f(U.plateR, M.plate.x0, M.plate.x1, M.plate.y0, M.plate.y1);
   gl.uniform1f(U.yaw0, M.plate.yaw0);
 
@@ -170,40 +205,43 @@ function Stage(canvas, opts) {
   const loadImg = s => new Promise((ok, bad) => { const i = new Image(); i.decoding = 'async'; i.onload = () => ok(i); i.onerror = bad; i.src = s; });
 
   const n = M.az.length;
-  const frames = M.az.map(() => ({ env: null, lamp: null, big: false, used: 0, img: null, p: null, fails: 0 }));
+  // Три вида слики за секој агол: env (зајдисонце и ноќ), day (сонце), lamp (светла). Се симнува само тоа што се гледа.
+  const LAYERS = ['env', 'day', 'lamp'];
+  const frames = Object.fromEntries(LAYERS.map(l => [l, M.az.map(() => ({ tex: null, big: false, used: 0, img: null, p: null, fails: 0 }))]));
   const url = (i, kind, size) => `${opts.base}${size}/${kind}-${String(i).padStart(2, '0')}.webp?v=${M.v || 1}`;
-  const KEEP = opts.keep || 9;                   // колку агли држиме во графичката меморија
+  const KEEP = opts.keep || 9;                   // колку агли од секој вид држиме во графичката меморија
   let clock = 0;
-  function fetchFrame(i, size = 's') {
-    const f = frames[i];
+  function fetchFrame(l, i, size = 's') {
+    const f = frames[l][i];
     // ако сликата ја нема: уште два обида со пауза, па се користи најблискиот агол
-    const failed = key => () => { if (++f.fails < 3) setTimeout(() => { f[key] = null; dirty = 2; }, 1500 * f.fails); };
-    if (size === 's') return f.p || (f.p = Promise.all([loadImg(url(i, 'env', 's')), loadImg(url(i, 'lamp', 's'))]).then(a => { f.img = a; dirty = 2; }).catch(failed('p')));
+    const failed = key => () => { f.bad = key === 'p'; if (++f.fails < 3) setTimeout(() => { f[key] = null; dirty = 2; }, 1500 * f.fails); };
+    if (size === 's') return f.p || (f.p = loadImg(url(i, l, 's')).then(a => { f.img = a; dirty = 2; }).catch(failed('p')));
     // x = најголемата слика; ја има само почетниот агол и само за големи екрани
-    const big = opts.large && (M.x || []).includes(i) ? 'x' : 'l';
-    return f.pb || (f.pb = Promise.all([loadImg(url(i, 'env', big)), loadImg(url(i, 'lamp', 'l'))]).then(a => { f.imgL = a; dirty = 2; }).catch(failed('pb')));
+    const big = l !== 'lamp' && opts.large && (M.x || []).includes(i) ? 'x' : 'l';
+    return f.pb || (f.pb = loadImg(url(i, l, big)).then(a => { f.imgL = a; dirty = 2; }).catch(failed('pb')));
   }
-  function ensure(i, sharp) {                    // врати ја текстурата, ако сликата е стигната
-    const f = frames[i];
+  function ensure(l, i, sharp) {                 // врати ја текстурата, ако сликата е стигната
+    const f = frames[l][i];
     f.used = ++clock;
-    if (!f.env && f.img) { f.env = makeTex(f.img[0]); f.lamp = makeTex(f.img[1]); f.big = false; evict(); }
-    if (sharp && f.env && !f.big && f.imgL) { gl.deleteTexture(f.env); gl.deleteTexture(f.lamp); f.env = makeTex(f.imgL[0]); f.lamp = makeTex(f.imgL[1]); f.imgL = null; f.big = true; for (const g of frames) if (g !== f && g.big) drop(g); }
-    return !!f.env;
+    if (!f.tex && f.img) { f.tex = makeTex(f.img); f.big = false; evict(l); }
+    if (sharp && f.tex && !f.big && f.imgL) { gl.deleteTexture(f.tex); f.tex = makeTex(f.imgL); f.imgL = null; f.big = true; for (const g of frames[l]) if (g !== f && g.big) drop(g); }
+    return !!f.tex;
   }
-  function drop(f) { if (f.env) { gl.deleteTexture(f.env); gl.deleteTexture(f.lamp); } f.env = f.lamp = null; if (f.big) f.pb = null; f.big = false; }
-  function evict() {
-    const live = frames.filter(f => f.env).sort((a, b) => a.used - b.used);
+  function drop(f) { if (f.tex) gl.deleteTexture(f.tex); f.tex = null; if (f.big) f.pb = null; f.big = false; }
+  function evict(l) {
+    const live = frames[l].filter(f => f.tex).sort((a, b) => a.used - b.used);
     while (live.length > KEEP) drop(live.shift());
   }
+  const need = () => (V.day <= 0 ? ['env', 'lamp'] : V.day >= 1 ? ['day', 'lamp'] : LAYERS);
 
   // ---------- состојба ----------
-  const V = { az: M.az[M.start], x: 0, y: 0, span: .2, mood: 0, lamp: 0, dim: 0, bx: 0, by: 0 };
+  const V = { az: M.az[M.start], x: 0, y: 0, span: .2, mood: 0, day: 0, ring: [0, 0, 0, 0], lamp: 0, dim: 0, bx: 0, by: 0 };
   const cells = new Float32Array(33).fill(0), cellTo = new Float32Array(33).fill(0), hi = new Float32Array(33), hiTo = new Float32Array(33);
   const cellPx = new Uint8Array(4 * 16 * 4);
   const cellTex = makeTex(cellPx, gl.NEAREST);
   const col = { B: 0, A: 1, C: 2 };
   let dirty = 2, raf = 0, last = 0, held = false, shown = false, slow = 0, dprCap = Math.min(devicePixelRatio || 1, opts.maxDpr || 2);
-  let waves = opts.waves !== false, plateTex = null, holdT = 0, sharpT = 0, sharpFor = -1, dead = false;
+  let waves = opts.waves !== false, plateTex = null, holdT = 0, sharpT = 0, sharpFor = '', dead = false;
 
   function resize() {
     const w = Math.round(canvas.clientWidth * dprCap), h = Math.round(canvas.clientHeight * dprCap);
@@ -245,13 +283,14 @@ function Stage(canvas, opts) {
     let j = Math.min(i + 1, n - 1), t = (V.az - M.az[i]) / (M.az[j] - M.az[i] || 1);
     t = Math.max(0, Math.min(1, t));
     if (t < .001) { j = i; t = 0; } else if (t > .999) { i = j; t = 0; }
-    fetchFrame(i); if (j !== i) fetchFrame(j);
+    const L = need(), all = (k, sharp) => L.map(l => ensure(l, k, sharp)).every(Boolean);
+    for (const l of L) { fetchFrame(l, i); if (j !== i) fetchFrame(l, j); }
     const rest = i === j;
-    let okA = ensure(i, rest), okB = j === i ? okA : ensure(j, false);
+    let okA = all(i, rest), okB = j === i ? okA : all(j, false);
     if (!okA && !okB) {                          // ништо уште: најблискиот што го имаме
       let b = -1;
-      for (let k = 0; k < n; k++) if (frames[k].img && (b < 0 || Math.abs(M.az[k] - V.az) < Math.abs(M.az[b] - V.az))) b = k;
-      if (b < 0 || !ensure(b)) return false;
+      for (let k = 0; k < n; k++) if (L.every(l => frames[l][k].img) && (b < 0 || Math.abs(M.az[k] - V.az) < Math.abs(M.az[b] - V.az))) b = k;
+      if (b < 0 || !all(b)) return false;
       i = j = b; t = 0;
     } else if (!okA) { i = j; t = 0; } else if (!okB) { j = i; t = 0; }
     // мазен премин меѓу слики, побрз околу средината: помалку двојни рабови
@@ -262,7 +301,7 @@ function Stage(canvas, opts) {
     gl.uniform1f(U.span, V.span);
     gl.uniform1f(U.az, V.az * RAD); gl.uniform1f(U.azA, M.az[i] * RAD); gl.uniform1f(U.azB, M.az[j] * RAD); gl.uniform1f(U.mixT, m);
     gl.uniform1f(U.time, now / 1000 % 3600);
-    gl.uniform1f(U.mood, V.mood); gl.uniform1f(U.lampK, V.lamp); gl.uniform1f(U.dim, V.dim);
+    gl.uniform1f(U.mood, V.mood); gl.uniform1f(U.dayK, V.day); gl.uniform4f(U.ring, ...V.ring); gl.uniform1f(U.lampK, V.lamp); gl.uniform1f(U.dim, V.dim);
     gl.uniform1f(U.waveK, waves ? 1 : 0);
     gl.uniform2f(U.bgShift, V.bx, V.by);
     for (let k = 0; k < 33; k++) {
@@ -272,10 +311,13 @@ function Stage(canvas, opts) {
     gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, cellTex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 4, 16, 0, gl.RGBA, gl.UNSIGNED_BYTE, cellPx);
-    bind(0, frames[i].env); bind(1, frames[j].env); bind(2, frames[i].lamp); bind(3, frames[j].lamp); bind(4, plateTex);
+    // видот што не се гледа добива соседна слика: шејдерот не ја чита
+    const T0 = (l, k) => (frames[l][k].tex || frames.lamp[k].tex);
+    bind(0, T0('env', i)); bind(1, T0('env', j)); bind(2, T0('lamp', i)); bind(3, T0('lamp', j)); bind(4, plateTex);
+    bind(6, T0('day', i)); bind(7, T0('day', j));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const want = rest && !frames[i].big ? i : -1;                // острата слика дури кога сцената ќе застане
-    if (want !== sharpFor) { sharpFor = want; clearTimeout(sharpT); if (want >= 0) sharpT = setTimeout(() => fetchFrame(want, 'l'), 180); }
+    const soft = rest && L.length === 2 ? L.filter(l => !frames[l][i].big) : [], want = soft.length ? soft.join() + i : '';   // острата слика дури кога сцената ќе застане
+    if (want !== sharpFor) { sharpFor = want; clearTimeout(sharpT); if (want) sharpT = setTimeout(() => soft.forEach(l => fetchFrame(l, i, 'l')), 180); }
     return true;
   }
 
@@ -308,18 +350,25 @@ function Stage(canvas, opts) {
   const stop = () => { cancelAnimationFrame(raf); raf = 0; };
 
   // прво аголот со кој се отвора, потоа соседите нанадвор
-  const boot = () => Promise.all([loadImg(`${opts.base}plate.webp?v=${M.v || 1}`).then(i => { plateTex = makeTex(i); }), fetchFrame(M.start)]).then(() => { if (!frames[M.start].img) throw new Error('stage'); dirty = 2; });
+  const boot = () => Promise.all([loadImg(`${opts.base}plate.webp?v=${M.v || 1}`).then(i => { plateTex = makeTex(i); }), ...need().map(l => fetchFrame(l, M.start))]).then(() => { if (need().some(l => !frames[l][M.start].img)) throw new Error('stage'); dirty = 2; });
   async function preload() {
     if (navigator.connection && navigator.connection.saveData) return;
-    for (let r = 1; r < n; r++) for (const i of [M.start + r, M.start - r]) if (i >= 0 && i < n) { await fetchFrame(i); }
+    const from = M.az.indexOf(api.nearest(V.az));
+    for (let r = 0; r < n; r++) for (const i of [from + r, from - r]) if (i >= 0 && i < n) await Promise.all(need().map(l => fetchFrame(l, i)));
   }
   canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); dead = true; stop(); });
   canvas.addEventListener('webglcontextrestored', () => opts.onLost && opts.onLost());
+  // сликите за друго доба од денот, за моменталниот агол: преминот почнува дури кога се стигнати
+  const ready = l => {
+    const i = M.az.indexOf(api.nearest(V.az)), f = frames[l][i];
+    if (f.bad && !f.img) Object.assign(f, { p: null, fails: 0, bad: false });      // нов обид на барање
+    return fetchFrame(l, i).then(() => !!f.img);
+  };
   boot().then(() => { opts.onBoot && opts.onBoot(); }, () => opts.onFail && opts.onFail());
   start();
 
-  return {
-    V, canvas, project, tan, pick, preload,
+  const api = {
+    V, canvas, project, tan, pick, preload, ready, hasDay: !!M.day,
     get azs() { return M.az; },
     nearest: a => M.az.reduce((b, x) => (Math.abs(x - a) < Math.abs(b - a) ? x : b)),
     light: (f, t, v) => { cellTo[(f - 1) * 3 + col[t]] = v; },
@@ -328,8 +377,9 @@ function Stage(canvas, opts) {
     // true = мирувај; 'soon' = доврши го движењето (влез во стан), па мирувај
     hold: on => {
       clearTimeout(holdT);
-      if (on === 'soon') holdT = setTimeout(() => { held = true; stop(); }, 700);
+      if (on === 'soon') holdT = setTimeout(() => { held = true; stop(); }, 1100);
       else { held = on; if (on) stop(); else start(); }
     },
   };
+  return api;
 }

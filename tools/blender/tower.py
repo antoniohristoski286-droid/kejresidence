@@ -39,6 +39,7 @@ ap.add_argument('--device', default='GPU')
 ap.add_argument('--tex', default='1024')
 ap.add_argument('--hdr', default='bell_park_dawn_4k.hdr')
 ap.add_argument('--lamp-size', type=int, default=1600)        # слојот со светла е помал: меки се
+ap.add_argument('--sun', default='')                          # елевација,азимут,јачина: сончев ден место самрак (азимут 0 = од реката, + = од страната на C)
 ap.add_argument('--yaw0', type=float, default=-6)             # која насока од панорамата е зад зградата
 A = ap.parse_args(sys.argv[sys.argv.index('--') + 1:])
 
@@ -437,6 +438,25 @@ en.interpolation = 'Cubic'
 N.links.new(co.outputs['Generated'], mp.inputs[0])
 N.links.new(mp.outputs[0], en.inputs[0])
 N.links.new(en.outputs[0], bg.inputs[0])
+if A.sun:                                                      # ведро небо горе, вистинскиот пејзаж долу (одрази во стаклата), и сонце
+    el, saz, power = map(float, A.sun.split(','))
+    sep, up, mix, hue = (N.nodes.new(t) for t in ('ShaderNodeSeparateXYZ', 'ShaderNodeValToRGB', 'ShaderNodeMixRGB', 'ShaderNodeValToRGB'))
+    N.links.new(co.outputs['Generated'], sep.inputs[0])
+    N.links.new(sep.outputs[2], up.inputs[0])
+    N.links.new(sep.outputs[2], hue.inputs[0])
+    up.color_ramp.elements[0].position, up.color_ramp.elements[1].position = .06, .2
+    hue.color_ramp.elements[0].position, hue.color_ramp.elements[1].position = .05, .8
+    hue.color_ramp.elements[0].color, hue.color_ramp.elements[1].color = (.62, .80, 1, 1), (.10, .27, .72, 1)
+    N.links.new(up.outputs[0], mix.inputs[0])
+    N.links.new(en.outputs[0], mix.inputs[1])
+    N.links.new(hue.outputs[0], mix.inputs[2])
+    N.links.new(mix.outputs[0], bg.inputs[0])
+    sd = bpy.data.lights.new('sun', 'SUN')
+    sd.energy, sd.angle, sd.color = power, math.radians(.6), (1, .93, .82)
+    so = bpy.data.objects.new('sun', sd)
+    K.link(so)
+    e, b = math.radians(el), math.radians(saz)
+    so.rotation_euler = Vector(P(math.sin(b) * math.cos(e), -math.cos(b) * math.cos(e), math.sin(e))).to_track_quat('Z', 'Y').to_euler()
 
 # ---------------------------------------------------------------- рендер
 sc.render.engine = 'CYCLES'
