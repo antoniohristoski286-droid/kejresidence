@@ -75,15 +75,21 @@ function Stage(canvas, opts) {
     float tf = (ZF - O.z) / d.z;
     vec3 P = O + d * tf;
     float side = 0.;
-    if (P.x > HX && d.x < -1e-4) {
-      float ts = (HX - O.x) / d.x;
-      vec3 S = O + d * ts;
-      if (S.z < ZF && S.z > ZB) { P = S; side = 1.; }
+    float sx = sign(P.x);                            // десна или лева страна, зависно од аголот
+    if (abs(P.x) > HX && d.x * sx < -1e-4) {
+      vec3 S = O + d * ((sx * HX - O.x) / d.x);
+      if (S.z > ZB) { P = S; side = sx; }
+      else P = O + d * ((ZB - O.z) / d.z);           // зад задниот раб: рамнина низ него, за работ да не се дуплира
     }
     // река: одразот е истата зграда, превртена; брановите ја лелеат
     float tw = d.y < -1e-5 ? (WATER - O.y) / d.y : 1e6;
     vec3 Wp = O + d * tw;
     float isW = step(Wp.z, 1e5) * step(ZQ, Wp.z) * step(0., -d.y);
+    // кејот пред зградата: подот, па ѕидот до водата
+    if (isW < .5 && P.y < 0.) {
+      vec3 Q = O + d * ((ZQ - O.z) / d.z);           // оградата и ѕидот се на самиот раб
+      P = Q.y < 1.15 ? Q : O + d * (-O.y / d.y);
+    }
     float wx = 0.;
     if (isW > .5) {
       vec2 w = Wp.xz;
@@ -100,9 +106,9 @@ function Stage(canvas, opts) {
     // кој стан е овде: ред во табелата cells = кат, колона = B, A, C
     float py = isW > .5 ? 2. * WATER - P.y : P.y;
     float fl = floor((py - Z1) / FH), ux = HX - P.x;
-    float col = side > .5 ? 0. : (ux < 12. ? 0. : (ux < 22. ? 1. : 2.));
+    float col = side > .5 ? 0. : side < -.5 ? 2. : (ux < 12. ? 0. : (ux < 22. ? 1. : 2.));
     float uw = ux + .5 * d.x / d.z;                  // истата точка на самиот ѕид, зад балконите: до каде оди зградата
-    float inside = step(0., fl) * step(fl, ${(T.floors - 1).toFixed(1)}) * max(side, step(-.15, uw) * step(uw, HX * 2. + .15));
+    float inside = step(0., fl) * step(fl, ${(T.floors - 1).toFixed(1)}) * max(abs(side), step(-.15, uw) * step(uw, HX * 2. + .15));
     vec4 cell = texture2D(cells, vec2((col + .5) / 4., (fl + .5) / 16.));
     float on = mix(1., cell.r * 2., inside), ff = fract((py - Z1) / FH);
     float hi = cell.g * inside * smoothstep(0., .022, ff) * smoothstep(1., .978, ff);   // мек раб горе и долу
@@ -220,15 +226,16 @@ function Stage(canvas, opts) {
   function pick(x, y) {
     const H = canvas.clientHeight, k = V.span / (H / 2), qx = V.x + (x - canvas.clientWidth / 2) * k, qy = V.y - (y - H / 2) * k;
     const a = V.az * RAD, s = Math.sin(a), c = Math.cos(a), O = [C.d * s, C.z, C.d * c], d = [-s + c * qx, qy, -c - s * qx];
-    let t = (T.cy + .5 - O[2]) / d[2], P = O.map((o, i) => o + d[i] * t), side = false;
-    if (P[0] > T.w / 2 && d[0] < -1e-4) {
-      t = (T.w / 2 - O[0]) / d[0];
+    let t = (T.cy + .5 - O[2]) / d[2], P = O.map((o, i) => o + d[i] * t), side = 0;
+    const sx = Math.sign(P[0]);
+    if (Math.abs(P[0]) > T.w / 2 && d[0] * sx < -1e-4) {
+      t = (sx * T.w / 2 - O[0]) / d[0];
       const S = O.map((o, i) => o + d[i] * t);
-      if (S[2] < T.cy + .5 && S[2] > T.cy - T.depth) { P = S; side = true; }
+      if (S[2] < T.cy + .5 && S[2] > T.cy - T.depth) { P = S; side = sx; }
     }
     const px = T.w / 2 - P[0], f = Math.floor((P[1] - T.z1) / T.fh) + 1;
     if (f < 1 || f > T.floors || (!side && (px < -.6 || px > T.w + .6))) return null;
-    return { floor: f, type: side || px < 12 ? 'B' : px < 22 ? 'A' : 'C', y: P[1] };
+    return { floor: f, type: side > 0 ? 'B' : side < 0 ? 'C' : px < 12 ? 'B' : px < 22 ? 'A' : 'C', y: P[1] };
   }
 
   function draw(now) {
