@@ -2,11 +2,14 @@
 
   python3 publish_stage.py build/stage/f.png --az=-20,-18,...  --start 22
 
+Ако постои и x_<агол>_env.png (рендер од 6000 px), тој агол добива и најголема слика img/stage/x/.
+
 Прави img/stage/{s,l}/env-NN.webp, lamp-NN.webp, plate.webp (небо и ридови) и stage-data.js.
 """
 import argparse
 import json
 import os
+import re
 import subprocess
 import time
 
@@ -30,16 +33,24 @@ for d in ('s', 'l'):
 
 base, ext = os.path.splitext(A.base)
 size = None
+xl = []
 for i, a in enumerate(az):
+    big = os.path.join(os.path.dirname(base), f'x_{a:g}_env{ext}')
+    if os.path.exists(big):
+        xl.append(i)
+        if not A.plate_only:
+            os.makedirs(os.path.join(OUT, 'x'), exist_ok=True)
+            Image.open(big).convert('RGBA').save(f'{OUT}/x/env-{i:02d}.webp', quality=82, method=6, alpha_quality=90)
     if A.plate_only:
         size = (3600, 1800)
         break
-    tag = f'_{a:g}' if len(az) > 1 else ''
+    tag = f'_{a:g}'
     env, lamp = Image.open(f'{base}{tag}_env{ext}').convert('RGBA'), Image.open(f'{base}{tag}_lamps{ext}').convert('RGB')
     size = env.size
     sm = (A.small, round(A.small * size[1] / size[0]))
     env.save(f'{OUT}/l/env-{i:02d}.webp', quality=84, method=6, alpha_quality=90)
     env.resize(sm, Image.LANCZOS).save(f'{OUT}/s/env-{i:02d}.webp', quality=76, method=6, alpha_quality=80)
+    lamp.save(f'{OUT}/l/lamp-{i:02d}.webp', quality=80, method=6)
     lamp.resize(sm, Image.LANCZOS).save(f'{OUT}/s/lamp-{i:02d}.webp', quality=74, method=6)
 
 # небо и ридови: исечок од истата панорама што ја осветлува зградата
@@ -60,8 +71,14 @@ srgb = np.where(img <= .0031308, img * 12.92, 1.055 * np.power(np.maximum(img, 1
 im = Image.fromarray((srgb * 255 + .5).astype('uint8'))
 im = im.filter(ImageFilter.GaussianBlur(1.5)).resize((A.plate, round(A.plate * im.height / im.width)), Image.LANCZOS)   # мала длабинска нејаснотија
 im.save(f'{OUT}/plate.webp', quality=80, method=6)
-data = {'v': int(time.time()), 'az': az, 'start': min(range(len(az)), key=lambda i: abs(az[i] - A.start)), 'w': size[0], 'h': size[1],
+data = {'v': int(time.time()), 'az': az, 'start': min(range(len(az)), key=lambda i: abs(az[i] - A.start)), 'w': size[0], 'h': size[1], 'x': xl,
         'plate': {'yaw0': A.yaw0, 'x0': x0, 'x1': x1, 'y0': y0, 'y1': y1}}
 open(f'{OUT}/stage-data.js', 'w').write('// Автоматски направено со tools/blender/publish_stage.py\nconst STAGE = ' + json.dumps(data) + ';\n')
+# preload во index.html мора да ја има истата верзија, инаку сликата се симнува двапати
+page = os.path.join(HERE, '..', '..', 'index.html')
+html = open(page, encoding='utf-8').read()
+new, n = re.subn(r'img/stage/plate\.webp(\?v=\d+)?', f"img/stage/plate.webp?v={data['v']}", html)
+assert n == 1, 'preload за plate.webp не е најден во index.html'
+open(page, 'w', encoding='utf-8').write(new)
 print(json.dumps(data), {d: round(sum(os.path.getsize(os.path.join(OUT, d, f)) for f in os.listdir(os.path.join(OUT, d))) / 1e6, 2) for d in ('s', 'l')},
       'plate KB', os.path.getsize(f'{OUT}/plate.webp') // 1024)

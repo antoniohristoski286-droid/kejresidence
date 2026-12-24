@@ -101,9 +101,11 @@ function Stage(canvas, opts) {
     float py = isW > .5 ? 2. * WATER - P.y : P.y;
     float fl = floor((py - Z1) / FH), ux = HX - P.x;
     float col = side > .5 ? 0. : (ux < 12. ? 0. : (ux < 22. ? 1. : 2.));
-    float inside = step(0., fl) * step(fl, ${(T.floors - 1).toFixed(1)}) * max(side, step(-.3, ux) * step(ux, HX * 2. + .3));
+    float uw = ux + .5 * d.x / d.z;                  // истата точка на самиот ѕид, зад балконите: до каде оди зградата
+    float inside = step(0., fl) * step(fl, ${(T.floors - 1).toFixed(1)}) * max(side, step(-.15, uw) * step(uw, HX * 2. + .15));
     vec4 cell = texture2D(cells, vec2((col + .5) / 4., (fl + .5) / 16.));
-    float on = mix(1., cell.r * 2., inside), hi = cell.g * inside;
+    float on = mix(1., cell.r * 2., inside), ff = fract((py - Z1) / FH);
+    float hi = cell.g * inside * smoothstep(0., .022, ff) * smoothstep(1., .978, ff);   // мек раб горе и долу
 
     vec3 day = vec3(1.12, 1.08, 1.02), eve = vec3(.20, .27, .40);
     vec3 tint = mix(day, eve, mood);
@@ -171,13 +173,15 @@ function Stage(canvas, opts) {
     // ако сликата ја нема: уште два обида со пауза, па се користи најблискиот агол
     const failed = key => () => { if (++f.fails < 3) setTimeout(() => { f[key] = null; dirty = 2; }, 1500 * f.fails); };
     if (size === 's') return f.p || (f.p = Promise.all([loadImg(url(i, 'env', 's')), loadImg(url(i, 'lamp', 's'))]).then(a => { f.img = a; dirty = 2; }).catch(failed('p')));
-    return f.pb || (f.pb = loadImg(url(i, 'env', 'l')).then(img => { f.imgL = img; dirty = 2; }).catch(failed('pb')));
+    // x = најголемата слика; ја има само почетниот агол и само за големи екрани
+    const big = opts.large && (M.x || []).includes(i) ? 'x' : 'l';
+    return f.pb || (f.pb = Promise.all([loadImg(url(i, 'env', big)), loadImg(url(i, 'lamp', 'l'))]).then(a => { f.imgL = a; dirty = 2; }).catch(failed('pb')));
   }
   function ensure(i, sharp) {                    // врати ја текстурата, ако сликата е стигната
     const f = frames[i];
     f.used = ++clock;
     if (!f.env && f.img) { f.env = makeTex(f.img[0]); f.lamp = makeTex(f.img[1]); f.big = false; evict(); }
-    if (sharp && f.env && !f.big && f.imgL) { gl.deleteTexture(f.env); f.env = makeTex(f.imgL); f.imgL = null; f.big = true; for (const g of frames) if (g !== f && g.big) drop(g); }
+    if (sharp && f.env && !f.big && f.imgL) { gl.deleteTexture(f.env); gl.deleteTexture(f.lamp); f.env = makeTex(f.imgL[0]); f.lamp = makeTex(f.imgL[1]); f.imgL = null; f.big = true; for (const g of frames) if (g !== f && g.big) drop(g); }
     return !!f.env;
   }
   function drop(f) { if (f.env) { gl.deleteTexture(f.env); gl.deleteTexture(f.lamp); } f.env = f.lamp = null; if (f.big) f.pb = null; f.big = false; }

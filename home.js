@@ -27,6 +27,12 @@ function shotFor(box, rect, az = HOME.azTo) {
   return { x: (x0 + x1) / 2 - ((rect.l + rect.r) / 2 - W / 2) / k, y: (y0 + y1) / 2 + ((rect.t + rect.b) / 2 - H / 2) / k, span: H / 2 / k };
 }
 const WHOLE = { x0: 0, x1: TOWER.w, d: TOWER.depth, z0: -1.5, z1: TOWER.z1 + TOWER.floors * TOWER.fh + 2.6 };
+// На многу широк екран кадарот не смее да излезе од рендерираната слика
+function keepInFrame(s) {
+  const C = TOWER.cam, wide = HOME.stage.canvas.clientWidth / HOME.stage.canvas.clientHeight, pad = .006;
+  const half = Math.min(s.span * wide, C.halfW / C.d - pad), lo = (C.offX - C.halfW) / C.d + pad, hi = (C.offX + C.halfW) / C.d - pad;
+  return { x: Math.max(lo + half, Math.min(hi - half, s.x)), y: s.y, span: half / wide };
+}
 function homeShot() {
   const W = innerWidth, H = innerHeight;
   if (isPhone()) {
@@ -34,8 +40,8 @@ function homeShot() {
     document.documentElement.style.setProperty('--copy-h', copy + 'px');
     return shotFor(WHOLE, { l: 54, r: W - 20, t: 76, b: H - copy - 84 });
   }
-  if (H <= 520) return shotFor(WHOLE, { l: 60, r: W * .46, t: 14, b: H - 18 });
-  return shotFor(WHOLE, { l: 96, r: W * .56, t: 88, b: H - 78 });
+  if (H <= 520) return keepInFrame(shotFor(WHOLE, { l: 60, r: W * .46, t: 14, b: H - 18 }));
+  return keepInFrame(shotFor(WHOLE, { l: 96, r: W * .56, t: 88, b: H - 78 }));
 }
 function floorShot(f) {
   const W = innerWidth, H = innerHeight, d = $('#drawer'), z = floorZ(f);
@@ -106,7 +112,7 @@ function placeTags() {
   const tip = $('#floor-tip');
   if (tip.classList.contains('show') && HOME.hover) {
     const z = floorZ(HOME.hover) + TOWER.fh / 2, r = st.project(-.4, isPhone() ? 0 : TOWER.depth * .5, z), l = st.project(TOWER.w, 0, z);
-    const w = tip.offsetWidth, room = r.x + 28 + w < W - 10;
+    const w = tip.offsetWidth, edge = !HOME.sel && !isPhone() ? $('.hero-copy').getBoundingClientRect().left : W, room = r.x + 28 + w < edge - 10;
     // телефон: над прстот, да не го покрива; компјутер: веднаш до катот
     const x = room ? r.x + 24 : Math.max(10, Math.min(W - w - 10, (l.x + r.x) / 2 - w / 2));
     const y = room ? r.y - tip.offsetHeight / 2 : r.y - TOWER.fh * r.k / 2 - tip.offsetHeight - 14;
@@ -265,7 +271,7 @@ function startStage() {
   HOME.azTo = STAGE.az[STAGE.start];
   HOME.lampTo = 1;
   HOME.stage = Stage(cv, {
-    base: 'img/stage/', manifest: STAGE, keep: small ? 7 : 11, maxDpr: small ? 2 : 1.75, waves: !reducedMotion(),
+    base: 'img/stage/', manifest: STAGE, keep: small ? 5 : 11, large: !small, maxDpr: small ? 2 : 1.75, waves: !reducedMotion(),
     onTick: homeTick,
     onDraw: placeTags,
     onReady: openCurtain,
@@ -302,7 +308,7 @@ function stageFailed() {
    Исчезнува кога ќе го направи тоа, не го покрива екранот и не се повторува. „?“ го почнува одново. */
 const GUIDE = {
   floor: () => (isTouch() ? 'Лизгајте со прстот по зградата' : 'Поминете преку зградата и изберете кат'),
-  unit: () => 'Изберете стан. Светлите прозорци се слободни',
+  unit: () => 'Светлите прозорци се слободни станови',
   plan: () => `${isTouch() ? 'Допрете' : 'Кликнете'} соба за да влезете во неа`,
   look: () => 'Повлечете за да погледнете наоколу',
   door: () => 'Името на вратата води во следната соба',
